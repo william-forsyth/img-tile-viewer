@@ -19,5 +19,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   watchFolder:       (p)     => ipcRenderer.invoke('folder:watch', p),
   unwatchFolder:     (p)     => ipcRenderer.invoke('folder:unwatch', p),
   openFolderInExplorer: (p)  => ipcRenderer.invoke('folder:open-in-explorer', p),
+  readFile:          (p)     => ipcRenderer.invoke('folder:read-file', p),
   onFolderChanged:   (cb)    => ipcRenderer.on('folder:changed', (_, data) => cb(data)),
 });

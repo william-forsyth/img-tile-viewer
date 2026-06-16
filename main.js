@@ -9,6 +9,29 @@ const DEFAULT_STATE = { width: 1280, height: 800, x: undefined, y: undefined };
 const IMAGE_EXTS = new Set(['.jpg','.jpeg','.png','.gif','.webp','.bmp','.svg','.avif']);
 const folderWatchers = new Map(); // path → { watcher, timer, sender }
 
+// List a directory's image files and subfolders. Files carry mtime so the
+// renderer can version URLs (`?v=<mtime>`) and detect same-name swaps.
+function listImageDir(dirPath) {
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  const files = entries
+    .filter(e => e.isFile() && IMAGE_EXTS.has(path.extname(e.name).toLowerCase()))
+    .map(e => {
+      const full = path.join(dirPath, e.name);
+      let mtime = 0;
+      try { mtime = fs.statSync(full).mtimeMs; } catch { /* keep 0 */ }
+      return { path: full, mtime };
+    });
+  const dirs = entries
+    .filter(e => e.isDirectory() && !e.name.startsWith('.'))
+    .map(e => {
+      const full = path.join(dirPath, e.name);
+      let mtime = 0;
+      try { mtime = fs.statSync(full).mtimeMs; } catch { /* keep 0 */ }
+      return { name: e.name, path: full, mtime };
+    });
+  return { files, dirs };
+}
+
 function stateFile() {
   return path.join(app.getPath('userData'), 'window-state.json');
 }
@@ -99,19 +122,7 @@ function registerIpc() {
 
   ipcMain.handle('folder:list-dir', (_event, dirPath) => {
     try {
-      const entries = fs.readdirSync(dirPath, { withFileTypes: true });
-      const files = entries
-        .filter(e => e.isFile() && IMAGE_EXTS.has(path.extname(e.name).toLowerCase()))
-        .map(e => path.join(dirPath, e.name));
-      const dirs = entries
-        .filter(e => e.isDirectory() && !e.name.startsWith('.'))
-        .map(e => {
-          const full = path.join(dirPath, e.name);
-          let mtime = 0;
-          try { mtime = fs.statSync(full).mtimeMs; } catch { /* keep 0 */ }
-          return { name: e.name, path: full, mtime };
-        });
-      return { files, dirs };
+      return listImageDir(dirPath);
     } catch {
       return null;
     }
@@ -139,18 +150,7 @@ function registerIpc() {
       entry.timer = setTimeout(() => {
         if (entry.sender.isDestroyed()) { folderWatchers.delete(dirPath); return; }
         try {
-          const entries = fs.readdirSync(dirPath, { withFileTypes: true });
-          const files = entries
-            .filter(e => e.isFile() && IMAGE_EXTS.has(path.extname(e.name).toLowerCase()))
-            .map(e => path.join(dirPath, e.name));
-          const dirs = entries
-            .filter(e => e.isDirectory() && !e.name.startsWith('.'))
-            .map(e => {
-              const full = path.join(dirPath, e.name);
-              let mtime = 0;
-              try { mtime = fs.statSync(full).mtimeMs; } catch { /* keep 0 */ }
-              return { name: e.name, path: full, mtime };
-            });
+          const { files, dirs } = listImageDir(dirPath);
           entry.sender.send('folder:changed', { path: dirPath, files, dirs });
         } catch {
           entry.sender.send('folder:changed', { path: dirPath, files: null, dirs: null });
@@ -176,6 +176,16 @@ function registerIpc() {
     entry.watcher.close();
     folderWatchers.delete(dirPath);
   });
+
+  // Read a file's raw bytes for the renderer. Sidebar images are referenced by
+  // the custom `local-file://` scheme, which the renderer can't `fetch()` (not a
+  // privileged fetch scheme, and cross-origin from the `file://` page), so byte
+  // access for prompt-metadata extraction goes through this handler instead.
+  ipcMain.handle('folder:read-file', async (_event, filePath) => {
+    const buf = await fs.promises.readFile(filePath);
+    // Tightly-sliced ArrayBuffer so the renderer gets exactly this file's bytes.
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  });
 }
 
 app.whenReady().then(() => {
@@ -191,7 +201,12 @@ app.whenReady().then(() => {
 
   protocol.handle('local-file', (request) => {
     try {
-      const filePath = decodeURIComponent(request.url.slice('local-file://'.length));
+      // Strip any cache-busting query (`?v=<mtime>`) before resolving the path —
+      // the renderer versions URLs by mtime so Chromium re-reads swapped files.
+      let urlPath = request.url.slice('local-file://'.length);
+      const q = urlPath.indexOf('?');
+      if (q !== -1) urlPath = urlPath.slice(0, q);
+      const filePath = decodeURIComponent(urlPath);
       const data = fs.readFileSync(filePath);
       const ext = path.extname(filePath).toLowerCase();
       return new Response(data, {

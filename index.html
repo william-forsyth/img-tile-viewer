@@ -1921,6 +1921,13 @@
   }
 
   btnRefresh.addEventListener('click', () => {
+    // Electron sidebar folder view: re-list and rebuild with current mtimes,
+    // which busts the URL cache and force-syncs the grid to disk.
+    if (window.electronAPI && sidebarState.activeFolder) {
+      openFolder(sidebarState.activeFolder, true);
+      return;
+    }
+    // Browser folder-watch view.
     images = images.filter(img => {
       if (img.source === 'folder') {
         revokeImg(img);
@@ -2694,6 +2701,7 @@
     if (sidebarState.activeFolder && sidebarState.activeFolder.startsWith(rootPath)) {
       window.electronAPI?.unwatchFolder(sidebarState.activeFolder);
       sidebarState.activeFolder = null;
+      btnRefresh.classList.remove('watching');
     }
 
     renderSidebar();
@@ -2720,33 +2728,44 @@
     }
   }
 
+  // Build the file-like object for a sidebar image. Bytes are read in the main
+  // process (electronAPI.readFile) rather than via fetch(local-file://…), which
+  // the renderer can't fetch — that's required for prompt-metadata extraction.
+  function makeSidebarFile(filePath) {
+    return {
+      name: filePath.split(/[\\/]/).pop(),
+      arrayBuffer: () => window.electronAPI.readFile(filePath),
+    };
+  }
+
+  // Version on-disk image URLs by mtime so a same-name swap (delete + recreate)
+  // changes the URL → Chromium cache miss → the protocol handler re-reads disk.
+  function sidebarFileUrl(filePath, mtime) {
+    return 'local-file://' + encodeURIComponent(filePath) + '?v=' + (mtime || 0);
+  }
+
   function handleFolderChanged({ path, files, dirs }) {
     // Grid sync — update images when the active folder changes on disk
     if (path === sidebarState.activeFolder && files !== null) {
-      const newPathSet = new Set(files);
-      const currentPaths = new Map(
-        images
-          .filter(img => img.source === 'sidebar')
-          .map(img => [decodeURIComponent(img.url.slice('local-file://'.length)), img])
+      const newByPath = new Map(files.map(f => [f.path, f]));
+      const currentPaths = new Set(
+        images.filter(img => img.source === 'sidebar').map(img => img.path)
       );
 
       // Remove deleted images
       images = images.filter(img => {
         if (img.source !== 'sidebar') return true;
-        return newPathSet.has(decodeURIComponent(img.url.slice('local-file://'.length)));
+        return newByPath.has(img.path);
       });
 
       // Add new images
-      for (const filePath of files) {
+      for (const { path: filePath, mtime } of files) {
         if (!currentPaths.has(filePath)) {
-          const filename = filePath.split(/[\\/]/).pop();
-          const url = 'local-file://' + encodeURIComponent(filePath);
           images.push({
-            url,
-            file: {
-              name: filename,
-              arrayBuffer: async () => (await fetch(url)).arrayBuffer(),
-            },
+            url: sidebarFileUrl(filePath, mtime),
+            path: filePath,
+            mtime,
+            file: makeSidebarFile(filePath),
             source: 'sidebar',
             promptSections: [],
             promptHidden: [],
@@ -2755,10 +2774,25 @@
         }
       }
 
+      // Detect same-name swaps: a surviving file whose mtime changed on disk.
+      // Re-version its URL so the tile re-sources the new bytes.
+      for (const img of images) {
+        if (img.source !== 'sidebar') continue;
+        const f = newByPath.get(img.path);
+        if (f && f.mtime !== img.mtime) {
+          img.mtime = f.mtime;
+          img.url = sidebarFileUrl(img.path, f.mtime);
+          if (img.thumbUrl && img.thumbUrl.startsWith('blob:')) URL.revokeObjectURL(img.thumbUrl);
+          img.thumbUrl = null;
+          img.thumbStale = true;
+        }
+      }
+
       images.sort((a, b) =>
         a.file.name.localeCompare(b.file.name, undefined, { numeric: true, sensitivity: 'base' })
       );
       render();
+      ensureThumbs(thumbTargetW(getColumns()));
     }
 
     // Tree sync — update sidebar children when a watched folder changes on disk
@@ -2844,15 +2878,12 @@
     images = [];
     userColumns = null;
 
-    for (const filePath of result.files) {
-      const filename = filePath.split(/[\\/]/).pop();
-      const url = 'local-file://' + encodeURIComponent(filePath);
+    for (const { path: filePath, mtime } of result.files) {
       images.push({
-        url,
-        file: {
-          name: filename,
-          arrayBuffer: async () => (await fetch(url)).arrayBuffer(),
-        },
+        url: sidebarFileUrl(filePath, mtime),
+        path: filePath,
+        mtime,
+        file: makeSidebarFile(filePath),
         source: 'sidebar',
         promptSections: [],
         promptHidden: [],
@@ -2866,6 +2897,7 @@
 
     sidebarState.activeFolder = folderPath;
     window.electronAPI.watchFolder(folderPath);
+    btnRefresh.classList.add('watching');
     renderSidebar();
 
     if (!restoring) saveSidebarState();
