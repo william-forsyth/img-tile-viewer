@@ -177,6 +177,58 @@
     overflow: hidden;
   }
 
+  /* Play badge over a video tile's poster frame. */
+  .tile.video::after {
+    content: "\25B6";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    margin: -22px 0 0 -22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding-left: 3px; /* optical centring of the triangle */
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 50%;
+    color: var(--text-bright);
+    font-size: 15px;
+    line-height: 1;
+    pointer-events: none;
+    opacity: 0.75;
+    transition: opacity 140ms ease, transform 140ms ease;
+    z-index: 4;
+  }
+
+  .tile.video:hover::after {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+
+  .tile.dragging { opacity: 0.4; }
+
+  .tile.drop-target {
+    outline: 2px solid var(--sidebar-active-border);
+    outline-offset: -2px;
+  }
+
+  .tile[draggable="true"] { cursor: grab; }
+
+  /* Side-by-side pick mode: dim the grid, light up the hovered candidate. */
+  #grid.picking .tile             { opacity: 0.45; cursor: crosshair; transition: opacity 140ms ease; }
+  #grid.picking .tile:hover       { opacity: 1; }
+  #grid.picking .tile.video       { pointer-events: none; }
+  #grid.picking .tile-remove      { display: none; }
+  #grid.picking .tile.pick-source {
+    opacity: 1;
+    outline: 1px solid var(--sidebar-active-border);
+    outline-offset: -1px;
+  }
+
   .tile-remove {
     position: absolute;
     top: 6px;
@@ -386,6 +438,28 @@
     text-align: center;
   }
 
+  /* Reset-order button (shown only for a manually-ordered sidebar folder) */
+  #btn-reset-order {
+    display: none;
+    padding: 4px 8px;
+    background: var(--control-bg);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 3px;
+    color: var(--text-dim);
+    font-family: inherit;
+    font-size: 10px;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    transition: color var(--transition-fast) ease, background var(--transition-fast) ease;
+  }
+
+  #btn-reset-order.visible { display: inline-block; }
+
+  #btn-reset-order:hover {
+    color: var(--text-bright);
+    background: var(--control-hover);
+  }
+
   /* Range slider styling */
   #col-slider {
     -webkit-appearance: none;
@@ -489,6 +563,34 @@
     user-select: none;
   }
 
+  /* Shown one at a time — openFocus() picks by file type. */
+  #focus-video {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    display: none;
+    cursor: default;
+    outline: none;
+  }
+
+  #focus-overlay.video #focus-img { display: none; }
+  #focus-overlay.video #focus-video { display: block; }
+
+  /* Side-by-side: both images share the overlay, each contained in its half.
+     Zoom/pan is off here (focusLocked()), so no transform handling is needed. */
+  #focus-img-b { display: none; user-select: none; }
+
+  #focus-overlay.split #focus-img,
+  #focus-overlay.split #focus-img-b {
+    display: block;
+    width: 50%;
+    max-width: 50%;
+    height: 100%;
+    object-fit: contain;
+    transform: none;
+    cursor: default;
+  }
+
   #focus-close {
     position: absolute;
     top: 16px;
@@ -518,7 +620,7 @@
   #focus-prompt {
     position: absolute;
     top: 16px;
-    right: 56px;
+    left: 56px;
     width: 32px;
     height: 32px;
     display: flex;
@@ -655,6 +757,27 @@
     transition: color var(--transition-fast) ease, background var(--transition-fast) ease;
   }
 
+  .prompt-card-actions {
+    display: flex;
+    gap: 6px;
+    flex: 0 0 auto;
+  }
+
+  .prompt-card-copy {
+    height: 22px;
+    padding: 0 8px;
+    background: var(--control-bg);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 3px;
+    color: var(--text-dim);
+    font-family: inherit;
+    font-size: 10px;
+    letter-spacing: 0.4px;
+    cursor: pointer;
+    transition: color var(--transition-fast) ease, background var(--transition-fast) ease;
+  }
+
+  .prompt-card-copy:hover,
   .prompt-card-close:hover {
     color: var(--text-bright);
     background: var(--control-hover);
@@ -769,7 +892,8 @@
   body.fullscreen #drag-strip,
   body.fullscreen #win-controls { display: none; }
 
-  #fullscreen-hint {
+  #fullscreen-hint,
+  #pick-hint {
     position: fixed;
     bottom: 24px;
     left: 50%;
@@ -787,7 +911,14 @@
     white-space: nowrap;
   }
 
-  #fullscreen-hint.visible { opacity: 1; }
+  #fullscreen-hint.visible,
+  #pick-hint.visible { opacity: 1; }
+
+  /* The pick hint is a prompt, not a notice — it appears at once and stays. */
+  #pick-hint {
+    color: var(--text-mid);
+    transition: opacity var(--transition-fast) ease;
+  }
 
   /* ── Folder Sidebar ── */
 
@@ -847,7 +978,7 @@
     margin-right: 4px;
   }
 
-  #btn-sort-mode,
+  #sort-mode,
   #btn-sort-dir {
     background: none;
     border: none;
@@ -865,7 +996,11 @@
 
   #btn-sort-dir { font-size: 11px; min-width: 12px; text-align: center; }
 
-  #btn-sort-mode:hover,
+  #sort-mode { color-scheme: dark; outline: none; }
+  #sort-mode option { background: #141414; color: var(--text-mid); }
+
+  #sort-mode:hover,
+  #sort-mode:focus-visible,
   #btn-sort-dir:hover { color: var(--text-bright); background: #1a1a1a; }
 
   #sidebar-tree {
@@ -976,6 +1111,170 @@
     color: var(--sidebar-active-color);
   }
 
+  .context-menu-item.danger:hover {
+    background: rgba(224, 112, 64, 0.12);
+    color: #e07040;
+  }
+
+  /* ── Undo toast ── */
+  /* Above #focus-overlay (30) so a delete is never acknowledged off-screen. */
+
+  #toast {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    overflow: hidden;
+    padding: 9px 12px;
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 3px;
+    color: var(--text-bright);
+    font-size: 11px;
+    opacity: 0;
+    transform: translateY(8px);
+    pointer-events: none;
+    transition: opacity var(--transition-fast) ease, transform var(--transition-fast) ease;
+  }
+
+  #toast.visible {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+
+  #toast-undo {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--sidebar-active-color);
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    text-transform: lowercase;
+  }
+
+  #toast-undo:hover { text-decoration: underline; }
+  #toast-undo.hidden { display: none; }
+
+  /* The grace window, drawn. Pure CSS — the JS timer is the source of truth. */
+  #toast-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 2px;
+    background: var(--accent);
+    transform-origin: left center;
+    transform: scaleX(0);
+  }
+
+  #toast-bar.draining {
+    animation: toast-drain var(--toast-grace, 6000ms) linear forwards;
+  }
+
+  @keyframes toast-drain {
+    from { transform: scaleX(1); }
+    to   { transform: scaleX(0); }
+  }
+
+  /* ── Delete confirmation ── */
+
+  #confirm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.6);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--transition-fast) ease;
+  }
+
+  #confirm-overlay.visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  #confirm-box {
+    width: 340px;
+    max-width: calc(100vw - 48px);
+    padding: 16px;
+    background: var(--control-bg);
+    border: 1px solid var(--border-dim);
+    border-left: 2px solid #e07040;
+    border-radius: 3px;
+    box-shadow: 0 12px 48px rgba(0, 0, 0, 0.6);
+  }
+
+  #confirm-title {
+    color: #e07040;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  #confirm-name {
+    color: var(--text-bright);
+    font-size: 13px;
+    word-break: break-all;
+  }
+
+  #confirm-path {
+    color: var(--text-dim);
+    font-size: 11px;
+    margin-top: 3px;
+    word-break: break-all;
+  }
+
+  #confirm-note {
+    color: var(--text-mid);
+    font-size: 11px;
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-dim);
+  }
+
+  #confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  #confirm-actions button {
+    background: none;
+    border: 1px solid var(--border-dim);
+    border-radius: 2px;
+    padding: 5px 14px;
+    color: var(--text-mid);
+    font-family: inherit;
+    font-size: 11px;
+    cursor: pointer;
+    transition: border-color var(--transition-fast) ease, color var(--transition-fast) ease,
+                background var(--transition-fast) ease;
+  }
+
+  #confirm-cancel:hover { border-color: #444; color: var(--text-bright); }
+
+  #confirm-ok {
+    border-color: rgba(224, 112, 64, 0.45) !important;
+    color: #e07040 !important;
+  }
+
+  #confirm-ok:hover {
+    background: rgba(224, 112, 64, 0.12);
+    border-color: #e07040 !important;
+  }
+
   .sidebar-footer {
     padding: 8px 10px;
     border-top: 1px solid var(--sidebar-border);
@@ -1076,7 +1375,11 @@
     <div class="sidebar-header">
       <span class="sidebar-title">Folders</span>
       <div class="sidebar-sort">
-        <button id="btn-sort-mode" title="Sort by name">name</button>
+        <select id="sort-mode" title="Sort folders by">
+          <option value="name">name</option>
+          <option value="modified">date modified</option>
+          <option value="created">date created</option>
+        </select>
         <button id="btn-sort-dir" title="A&ndash;Z">&#x2193;</button>
       </div>
       <button id="btn-collapse-sidebar" title="Collapse sidebar">&#x2039;</button>
@@ -1086,7 +1389,6 @@
       <button id="btn-add-root">+ add folder root</button>
     </div>
   </div>
-  <div id="sidebar-context-menu" class="context-menu"></div>
   <div id="sidebar-resize"></div>
 
   <div id="main-area">
@@ -1095,7 +1397,7 @@
 <div id="drop-zone">
   <div id="drop-zone-layout">
     <div id="drop-zone-inner">
-      <div class="drop-label">drop images here</div>
+      <div class="drop-label">drop images or videos here</div>
       <div class="drop-hint">or click to browse</div>
     </div>
     <div id="drop-folder-btn">+ watch a folder</div>
@@ -1111,6 +1413,8 @@
 <!-- Focus view overlay -->
 <div id="focus-overlay">
   <img id="focus-img" draggable="false">
+  <img id="focus-img-b" draggable="false">
+  <video id="focus-video" controls playsinline></video>
   <button id="focus-prompt" title="Show prompt">&#9998;</button>
   <div id="focus-close">&times;</div>
   <button id="focus-prev">&#8249;</button>
@@ -1134,9 +1438,33 @@
 <div id="slider-bar" class="controls">
   <span class="slider-label" id="col-count">3</span>
   <input type="range" id="col-slider" min="1" max="10" value="3">
+  <button id="btn-reset-order" title="Reset to filename order">reset order</button>
 </div>
 
-<input type="file" id="file-input" multiple accept="image/*">
+<div id="pick-hint">pick a second image &mdash; esc to cancel</div>
+
+<div id="toast">
+  <span id="toast-msg"></span>
+  <button id="toast-undo" type="button">undo</button>
+  <div id="toast-bar"></div>
+</div>
+
+<div id="context-menu" class="context-menu"></div>
+
+<div id="confirm-overlay">
+  <div id="confirm-box">
+    <div id="confirm-title">delete folder</div>
+    <div id="confirm-name"></div>
+    <div id="confirm-path"></div>
+    <div id="confirm-note">moved to the recycle bin, with all contents.</div>
+    <div id="confirm-actions">
+      <button id="confirm-cancel" type="button">cancel</button>
+      <button id="confirm-ok" type="button">delete</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="file-input" multiple accept="image/*,video/*">
 
   </div><!-- #main-area -->
 </div><!-- #app-layout -->
@@ -1155,9 +1483,12 @@
   const sliderBar = document.getElementById('slider-bar');
   const colSlider = document.getElementById('col-slider');
   const colCount = document.getElementById('col-count');
+  const btnResetOrder = document.getElementById('btn-reset-order');
   const fileInput = document.getElementById('file-input');
   const focusOverlay = document.getElementById('focus-overlay');
   const focusImg     = document.getElementById('focus-img');
+  const focusImgB    = document.getElementById('focus-img-b');
+  const focusVideo   = document.getElementById('focus-video');
   const focusClose   = document.getElementById('focus-close');
   const focusPrompt  = document.getElementById('focus-prompt');
   const focusPrev    = document.getElementById('focus-prev');
@@ -1168,17 +1499,28 @@
   const sidebarPanel    = document.getElementById('sidebar-panel');
   const sidebarResize   = document.getElementById('sidebar-resize');
   const sidebarTree     = document.getElementById('sidebar-tree');
-  const sidebarCtxMenu  = document.getElementById('sidebar-context-menu');
+  const ctxMenu         = document.getElementById('context-menu');
   const btnAddRoot      = document.getElementById('btn-add-root');
   const btnCollapse     = document.getElementById('btn-collapse-sidebar');
   const btnSidebarOpen  = document.getElementById('btn-sidebar');
-  const btnSortMode     = document.getElementById('btn-sort-mode');
+  const sortModeSelect  = document.getElementById('sort-mode');
   const btnSortDir      = document.getElementById('btn-sort-dir');
+  const pickHint        = document.getElementById('pick-hint');
+  const toast           = document.getElementById('toast');
+  const toastMsg        = document.getElementById('toast-msg');
+  const toastUndo       = document.getElementById('toast-undo');
+  const toastBar        = document.getElementById('toast-bar');
+  const confirmOverlay  = document.getElementById('confirm-overlay');
+  const confirmName     = document.getElementById('confirm-name');
+  const confirmPath     = document.getElementById('confirm-path');
+  const confirmCancel   = document.getElementById('confirm-cancel');
+  const confirmOk       = document.getElementById('confirm-ok');
 
   const controls = [btnClose, btnAdd, btnNewWindow, btnFolder, btnRefresh, sliderBar, btnSidebarOpen];
   let images = [];          // Array of { url, file, source, promptSections, promptHidden, promptLoaded, thumbUrl?, thumbW?, thumbStale? }
                             // url = full-res (focus view); thumbUrl = downscaled grid thumbnail
   let userColumns = null;   // null = auto, otherwise user-set
+  let galleryOrder = null;  // filenames = saved manual order for the active sidebar folder; null = name sort
   let hideTimer = null;
   let focusNavTimer = null;
   let dragCounter = 0;
@@ -1190,6 +1532,18 @@
   let panDragStartX = 0;
   let panDragStartY = 0;
   let panDragMoved  = false;
+  let splitPick     = -1;   // index of image A while picking a side-by-side partner
+  let splitB        = -1;   // index of image B while the split view is open
+
+  // Deferred delete. Windows has no restore-from-recycle-bin API and Electron
+  // wraps none, so undo delays the trash rather than reversing it: the tile
+  // leaves the grid at once and shell.trashItem() only fires when the grace
+  // window closes. One pending slot — a second delete commits the first.
+  // ponytail: single slot, add an array if deleting in bursts ever needs undo.
+  const TRASH_GRACE_MS = 6000;
+  let pendingDelete = null;        // { item, timer }
+  const pendingPaths = new Set();  // mid-grace paths, hidden from folder re-scans
+  let toastTimer = null;
 
   // Folder watching state
   let folderHandle = null;
@@ -1204,7 +1558,7 @@
     roots: [],        // [{ path, name, expanded, children: null|[{path,name,mtime,expanded,children}] }]
     expandedPaths: new Set(),
     activeFolder: null,
-    sortMode: 'name', // 'name' | 'date'
+    sortMode: 'name', // 'name' | 'modified' | 'created'
     sortDir: 'asc',   // 'asc' | 'desc'
   };
 
@@ -1220,9 +1574,31 @@
     return defaultColumns(images.length);
   }
 
+  // ── Image ordering ──
+  // Single source of truth for grid order. With no saved order, images sort by
+  // filename (natural). With a saved order (sidebar folders), known filenames
+  // follow it and anything new falls to the end in name order.
+  function nameCmp(a, b) {
+    return a.file.name.localeCompare(b.file.name, undefined, { numeric: true, sensitivity: 'base' });
+  }
+
+  function sortImages() {
+    if (galleryOrder === null) { images.sort(nameCmp); return; }
+    const pos = new Map(galleryOrder.map((n, i) => [n, i]));
+    images.sort((a, b) => {
+      const pa = pos.has(a.file.name) ? pos.get(a.file.name) : Infinity;
+      const pb = pos.has(b.file.name) ? pos.get(b.file.name) : Infinity;
+      return pa !== pb ? pa - pb : nameCmp(a, b);
+    });
+  }
+
   // ── Render ──
 
   function render() {
+    // Tiles are about to be rebuilt, so the picked index no longer means
+    // anything — drop pick mode rather than pair the wrong image.
+    if (splitPick !== -1) cancelSidePick();
+
     const n = images.length;
 
     if (n === 0) {
@@ -1247,15 +1623,27 @@
     colCount.textContent = cols;
 
     // Rebuild grid children
+    const reorderable = canReorder();
     grid.innerHTML = '';
     images.forEach((imgData, i) => {
       const tile = document.createElement('div');
       tile.className = 'tile';
+      // Video tiles are still <img> (a poster frame), so fitGrid's naturalWidth
+      // maths is unchanged; the class just adds the play badge.
+      if (isVideoItem(imgData)) tile.classList.add('video');
 
       const el = document.createElement('img');
       if (imgData.thumbUrl) el.src = imgData.thumbUrl; // grid shows downscaled thumb; full-res only in focus
       el.draggable = false;
-      el.addEventListener('click', () => openFocus(i));
+      el.addEventListener('click', () => {
+        if (splitPick !== -1) {
+          const a = splitPick;
+          cancelSidePick();
+          if (i !== a && !isVideoItem(images[i])) openSplit(a, i);
+          return;
+        }
+        openFocus(i);
+      });
 
       const removeBtn = document.createElement('button');
       removeBtn.className = 'tile-remove';
@@ -1266,11 +1654,14 @@
         removeImage(i);
       });
 
+      if (reorderable) wireTileDrag(tile, i);
+
       tile.appendChild(el);
       tile.appendChild(removeBtn);
       grid.appendChild(tile);
     });
 
+    updateResetButton();
     fitGrid(cols, rows);
   }
 
@@ -1345,20 +1736,76 @@
     return ext === '.gif' || ext === '.svg'; // GIF animation / SVG don't downscale well
   }
 
+  // Media type is decided by extension, not MIME: sidebar entries use a fake file
+  // object (makeSidebarFile) that has a name but no `type`.
+  const videoExts = ['.mp4', '.m4v', '.mov', '.webm'];
+
+  function isVideo(name) {
+    const dot = (name || '').lastIndexOf('.');
+    if (dot < 0) return false;
+    return videoExts.includes(name.substring(dot).toLowerCase());
+  }
+
+  function isVideoItem(imgData) {
+    return isVideo((imgData && imgData.file && imgData.file.name) || '');
+  }
+
+  // Draw a source (image bitmap or video element) into a canvas at targetW and
+  // return a webp blob: object URL.
+  function canvasThumb(source, w, h) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext('2d').drawImage(source, 0, 0, w, h);
+    return new Promise(res => canvas.toBlob(res, 'image/webp', 0.85));
+  }
+
+  // Grab a poster frame from a video by seeking a touch past the start (frame 0
+  // is often black). Returns null on failure — callers must not fall back to the
+  // original url, since that would put a .mp4 into an <img src>.
+  async function makeVideoThumb(imgData, targetW) {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.preload = 'metadata';
+    v.src = imgData.url;
+    try {
+      await new Promise((res, rej) => {
+        v.addEventListener('loadeddata', res, { once: true });
+        v.addEventListener('error', () => rej(new Error('decode')), { once: true });
+      });
+      const seekTo = Math.min(0.1, (v.duration || 0) / 2);
+      if (seekTo > 0 && v.currentTime !== seekTo) {
+        v.currentTime = seekTo;
+        await new Promise((res, rej) => {
+          v.addEventListener('seeked', res, { once: true });
+          v.addEventListener('error', () => rej(new Error('seek')), { once: true });
+        });
+      }
+      if (!v.videoWidth) return null;
+      const w = Math.min(targetW, v.videoWidth);
+      const h = Math.round(w * (v.videoHeight / v.videoWidth));
+      const out = await canvasThumb(v, w, h);
+      return out ? URL.createObjectURL(out) : null;
+    } catch {
+      return null;
+    } finally {
+      v.removeAttribute('src');
+      v.load(); // release the decoder
+    }
+  }
+
   // Decode a downscaled thumbnail and return a blob: object URL.
   // Falls back to the original url (no separate thumb) for GIF/SVG or on error.
+  // Videos return null instead when they can't be posterised.
   async function makeThumb(imgData, targetW) {
     const name = (imgData.file && imgData.file.name) || '';
+    if (isVideo(name)) return makeVideoThumb(imgData, targetW);
     if (isVectorOrAnimated(name)) return imgData.url;
     try {
       const blob = await fetch(imgData.url).then(r => r.blob());
       const bmp = await createImageBitmap(blob, { resizeWidth: targetW, resizeQuality: 'high' });
-      const canvas = document.createElement('canvas');
-      canvas.width = bmp.width;
-      canvas.height = bmp.height;
-      canvas.getContext('2d').drawImage(bmp, 0, 0);
+      const out = await canvasThumb(bmp, bmp.width, bmp.height);
       bmp.close();
-      const out = await new Promise(res => canvas.toBlob(res, 'image/webp', 0.85));
       if (!out) return imgData.url;
       return URL.createObjectURL(out);
     } catch (e) {
@@ -1370,7 +1817,9 @@
   // Re-renders progressively (throttled) so large folders fill in as they decode.
   function ensureThumbs(targetW) {
     const token = ++thumbToken;
-    const queue = images.filter(im => !im.thumbUrl || im.thumbStale);
+    // thumbFailed entries stay out until something marks them stale (mtime change),
+    // otherwise an un-posterisable video would be retried on every pass.
+    const queue = images.filter(im => im.thumbStale || (!im.thumbUrl && !im.thumbFailed));
     if (queue.length === 0) return Promise.resolve();
     let lastRender = 0;
 
@@ -1381,8 +1830,13 @@
         const turl = await makeThumb(im, targetW);
         const stale = token !== thumbToken || !images.includes(im);
         if (stale) {
-          if (turl !== im.url && turl.startsWith('blob:')) URL.revokeObjectURL(turl);
+          if (turl && turl !== im.url && turl.startsWith('blob:')) URL.revokeObjectURL(turl);
           if (token !== thumbToken) return;
+          continue;
+        }
+        if (!turl) { // video that wouldn't posterise — empty tile, keeps its play badge
+          im.thumbFailed = true;
+          im.thumbStale = false;
           continue;
         }
         if (im.thumbUrl && im.thumbUrl !== im.url && im.thumbUrl !== turl) {
@@ -1391,6 +1845,7 @@
         im.thumbUrl = turl;
         im.thumbW = targetW;
         im.thumbStale = false;
+        im.thumbFailed = false;
         const now = Date.now();
         if (now - lastRender > 150) { lastRender = now; render(); }
       }
@@ -1433,9 +1888,10 @@
   // ── Add images ──
 
   function addFiles(fileList) {
-    const validTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/bmp', 'image/svg+xml', 'image/avif'];
     for (const file of fileList) {
-      if (validTypes.includes(file.type) || file.type.startsWith('image/')) {
+      // Some containers (.mov, .m4v) come through with an empty `type` on drop,
+      // so fall back to the extension test.
+      if (file.type.startsWith('image/') || file.type.startsWith('video/') || isVideo(file.name)) {
         images.push({
           url: URL.createObjectURL(file),
           file: file,
@@ -1446,19 +1902,169 @@
         });
       }
     }
-    images.sort((a, b) => a.file.name.localeCompare(b.file.name, undefined, { numeric: true, sensitivity: 'base' }));
+    sortImages();
     render();
     showControls();
     ensureThumbs(thumbTargetW(getColumns()));
   }
 
+  // Remove from view only — the file on disk is untouched. This is what the
+  // per-tile × means; deleteImage() is the destructive sibling.
   function removeImage(idx) {
     revokeImg(images[idx]);
     images.splice(idx, 1);
     render();
   }
 
+  // ── Toast ──
+
+  // `onUndo` null = a plain notice with no action and no draining bar.
+  function showToast(message, onUndo) {
+    clearTimeout(toastTimer);
+    toastMsg.textContent = message;
+    toastUndo.classList.toggle('hidden', !onUndo);
+    toastUndo.onclick = onUndo || null;
+
+    // Restart the CSS animation: drop the class, force a reflow, re-add it.
+    toastBar.classList.remove('draining');
+    void toastBar.offsetWidth;
+    if (onUndo) {
+      toastBar.style.setProperty('--toast-grace', TRASH_GRACE_MS + 'ms');
+      toastBar.classList.add('draining');
+    }
+
+    toast.classList.add('visible');
+    if (!onUndo) toastTimer = setTimeout(hideToast, 2600);
+  }
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    toast.classList.remove('visible');
+    toastBar.classList.remove('draining');
+  }
+
+  // ── Delete to recycle bin (sidebar images only) ──
+
+  function deleteImage(idx) {
+    const item = images[idx];
+    if (!window.electronAPI || !item || item.source !== 'sidebar') return;
+    commitPendingDelete();
+    images.splice(idx, 1);
+    pendingPaths.add(item.path);
+    render();
+    pendingDelete = { item, timer: setTimeout(commitPendingDelete, TRASH_GRACE_MS) };
+    showToast('image deleted', undoDelete);
+  }
+
+  // Put a pending item back where the current sort order says it belongs. The
+  // view may have moved on (folder switch, clear all) while the trash was in
+  // flight, in which case there's nothing to restore it into.
+  function restorePending(item) {
+    pendingPaths.delete(item.path);
+    if (!isInside(item.path, sidebarState.activeFolder)) { revokeImg(item); return; }
+    images.push(item);
+    sortImages();
+    render();
+  }
+
+  function undoDelete() {
+    if (!pendingDelete) return;
+    clearTimeout(pendingDelete.timer);
+    const { item } = pendingDelete;
+    pendingDelete = null;
+    restorePending(item);
+    hideToast();
+  }
+
+  // Fire the deferred trash now. Cleared before the await so a commit triggered
+  // mid-flight (folder switch during the grace window) can't double-trash.
+  async function commitPendingDelete() {
+    if (!pendingDelete) return;
+    clearTimeout(pendingDelete.timer);
+    const { item } = pendingDelete;
+    pendingDelete = null;
+    hideToast();
+    const ok = await window.electronAPI.trashFile(item.path);
+    if (ok) {
+      pendingPaths.delete(item.path);
+      revokeImg(item);
+    } else {
+      restorePending(item);
+      showToast('delete failed', null);
+    }
+  }
+
+  // ── Manual reorder (sidebar folders only) ──
+
+  let dragSrcIdx = -1; // index being dragged, -1 = no internal tile drag
+
+  // Snapshot the current sidebar-image order to disk (and memory). Manual-source
+  // images (dropped into a folder view) have no on-disk name to persist, so only
+  // sidebar images are recorded.
+  function persistOrder() {
+    if (!window.electronAPI || !sidebarState.activeFolder) return;
+    galleryOrder = images.filter(i => i.source === 'sidebar').map(i => i.file.name);
+    window.electronAPI.saveGallery(sidebarState.activeFolder, { order: galleryOrder });
+  }
+
+  function moveImage(from, to) {
+    if (from === to || from < 0 || to < 0) return;
+    const [it] = images.splice(from, 1);
+    images.splice(to, 0, it);
+    persistOrder();
+    render();
+  }
+
+  function resetOrder() {
+    if (!window.electronAPI || !sidebarState.activeFolder) return;
+    galleryOrder = null;
+    window.electronAPI.saveGallery(sidebarState.activeFolder, { order: null });
+    sortImages();
+    render();
+  }
+
+  // Reorder is only offered for sidebar folders (the only source we can persist).
+  function canReorder() {
+    return !!(window.electronAPI && sidebarState.activeFolder);
+  }
+
+  // Native HTML5 drag-and-drop on a grid tile. The internal drag carries no
+  // 'Files' type, which is how the document-level add-files handlers ignore it.
+  function wireTileDrag(tile, idx) {
+    tile.draggable = true;
+    tile.addEventListener('dragstart', (e) => {
+      dragSrcIdx = idx;
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(idx));
+      tile.classList.add('dragging');
+    });
+    tile.addEventListener('dragover', (e) => {
+      if (dragSrcIdx === -1) return; // external file drag — leave to document handler
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      if (idx !== dragSrcIdx) tile.classList.add('drop-target');
+    });
+    tile.addEventListener('dragleave', () => tile.classList.remove('drop-target'));
+    tile.addEventListener('drop', (e) => {
+      if (dragSrcIdx === -1) return;
+      e.preventDefault();
+      e.stopPropagation();
+      tile.classList.remove('drop-target');
+      moveImage(dragSrcIdx, idx);
+    });
+    tile.addEventListener('dragend', () => {
+      dragSrcIdx = -1;
+      tile.classList.remove('dragging');
+      grid.querySelectorAll('.drop-target').forEach(t => t.classList.remove('drop-target'));
+    });
+  }
+
+  function updateResetButton() {
+    btnResetOrder.classList.toggle('visible', canReorder() && galleryOrder !== null);
+  }
+
   function clearAll() {
+    commitPendingDelete();
     if (focusedIdx !== -1) closeFocus();
     stopWatching();
     if (sidebarState.activeFolder) {
@@ -1469,6 +2075,7 @@
     images.forEach(revokeImg);
     images = [];
     userColumns = null;
+    galleryOrder = null;
     grid.innerHTML = '';
     render();
   }
@@ -1680,6 +2287,29 @@
     return (imgData.promptSections || []).filter(section => !hidden.has(section.id));
   }
 
+  // Copies text and flashes the result on the button's label.
+  async function copyToClipboard(text, button) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const tempTextarea = document.createElement('textarea');
+        tempTextarea.value = text;
+        tempTextarea.style.position = 'fixed';
+        tempTextarea.style.left = '-9999px';
+        document.body.appendChild(tempTextarea);
+        tempTextarea.focus();
+        tempTextarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempTextarea);
+      }
+      button.textContent = 'copied';
+    } catch (err) {
+      button.textContent = 'failed';
+    }
+    setTimeout(() => { button.textContent = 'copy'; }, 1200);
+  }
+
   function renderPromptSections(imgData) {
     const visibleSections = getVisiblePromptSections(imgData);
     promptCopy.disabled = visibleSections.length === 0;
@@ -1729,8 +2359,23 @@
       textarea.spellcheck = false;
       textarea.value = section.text;
 
+      const copy = document.createElement('button');
+      copy.className = 'prompt-card-copy';
+      copy.type = 'button';
+      copy.title = `Copy ${section.title}`;
+      copy.textContent = 'copy';
+      copy.addEventListener('click', (e) => {
+        e.stopPropagation();
+        copyToClipboard(section.text, copy);
+      });
+
+      const actions = document.createElement('div');
+      actions.className = 'prompt-card-actions';
+      actions.appendChild(copy);
+      actions.appendChild(close);
+
       header.appendChild(title);
-      header.appendChild(close);
+      header.appendChild(actions);
       card.appendChild(header);
       card.appendChild(textarea);
       gridEl.appendChild(card);
@@ -1756,6 +2401,7 @@
   }
 
   function applyFocusTransform() {
+    if (splitB !== -1) return; // .split sizes both images; no transform to apply
     focusImg.style.transform = `translate(${focusPanX}px, ${focusPanY}px) scale(${focusZoom})`;
   }
 
@@ -1772,12 +2418,51 @@
     }
   }
 
+  // True while the focus view is showing a video (not an image).
+  function focusIsVideo() {
+    return focusedIdx !== -1 && isVideoItem(images[focusedIdx]);
+  }
+
+  // Zoom and pan are off for video (they'd fight the scrubber) and for the
+  // side-by-side view (one transform can't serve two images).
+  function focusLocked() {
+    return focusIsVideo() || splitB !== -1;
+  }
+
+  // Stop playback and drop the decoder. Audio must never outlive the tile being
+  // left, whether that's a close or a navigate.
+  function releaseFocusVideo() {
+    if (!focusVideo.getAttribute('src')) return;
+    focusVideo.pause();
+    focusVideo.removeAttribute('src');
+    focusVideo.load();
+  }
+
   function openFocus(idx) {
+    releaseFocusVideo();
+    focusOverlay.classList.remove('split');
+    focusImgB.src = '';
+    splitB     = -1;
     focusedIdx = idx;
     focusZoom  = 1.0;
     focusPanX  = 0;
     focusPanY  = 0;
-    focusImg.src = images[idx].url;
+
+    const video = isVideoItem(images[idx]);
+    focusOverlay.classList.toggle('video', video);
+    if (video) {
+      focusImg.src = '';
+      focusVideo.src = images[idx].url;
+      // The click that opened focus counts as user activation, so this plays
+      // with sound. The catch swallows unsupported-codec rejections.
+      focusVideo.play().catch(() => {});
+    } else {
+      focusImg.src = images[idx].url;
+    }
+    // The prompt drawer reads the whole file through IPC hunting PNG text
+    // chunks — pointless (and a big read) on a video.
+    focusPrompt.style.display = video ? 'none' : '';
+
     setPromptDrawerVisible(false);
     setPromptStatus('');
     applyFocusTransform();
@@ -1787,22 +2472,71 @@
   }
 
   function closeFocus() {
+    focusVideo.pause(); // silence now; the src is released after the fade
     focusOverlay.classList.remove('visible');
     clearTimeout(focusNavTimer);
     focusOverlay.classList.remove('focus-nav-visible');
     setPromptDrawerVisible(false);
     setPromptStatus('');
     focusedIdx = -1;
+    splitB     = -1;
     focusZoom  = 1.0;
     focusPanX  = 0;
     focusPanY  = 0;
     updateFocusCursor();
     setTimeout(() => {
       if (focusedIdx === -1) {
+        focusOverlay.classList.remove('split');
+        focusImgB.src = '';
         applyFocusTransform();
         focusImg.src = '';
+        focusOverlay.classList.remove('video');
+        releaseFocusVideo();
       }
     }, 200);
+    updateFocusNavButtons();
+  }
+
+  // ── Side-by-side ──
+  // Two steps: arm pick mode from the tile menu, then the next tile click
+  // supplies the partner. Images only — the overlay holds a single <video>, and
+  // a second decoder courts the exhaustion trap documented in CLAUDE.md.
+
+  function startSidePick(idx) {
+    splitPick = idx;
+    grid.classList.add('picking');
+    const tile = grid.children[idx];
+    if (tile) tile.classList.add('pick-source');
+    pickHint.classList.add('visible');
+  }
+
+  function cancelSidePick() {
+    splitPick = -1;
+    grid.classList.remove('picking');
+    grid.querySelectorAll('.pick-source').forEach(t => t.classList.remove('pick-source'));
+    pickHint.classList.remove('visible');
+  }
+
+  function openSplit(a, b) {
+    releaseFocusVideo();
+    focusedIdx = a;
+    splitB     = b;
+    focusZoom  = 1.0;
+    focusPanX  = 0;
+    focusPanY  = 0;
+
+    focusOverlay.classList.remove('video');
+    focusOverlay.classList.add('split');
+    focusImg.src  = images[a].url;
+    focusImgB.src = images[b].url;
+    // The prompt drawer reads one focused image; it has no meaning for a pair.
+    focusPrompt.style.display = 'none';
+
+    setPromptDrawerVisible(false);
+    setPromptStatus('');
+    focusImg.style.transform = '';
+    updateFocusCursor();
+    focusOverlay.classList.add('visible');
     updateFocusNavButtons();
   }
 
@@ -1812,14 +2546,14 @@
   }
 
   function updateFocusNavButtons() {
-    const show = images.length > 1;
+    const show = images.length > 1 && splitB === -1;
     focusPrev.style.display = show ? 'flex' : 'none';
     focusNext.style.display = show ? 'flex' : 'none';
   }
 
   // ── Folder watching ──
 
-  const imageExts = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg', '.avif'];
+  const mediaExts = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.svg', '.avif', ...videoExts];
 
   async function activateFolderHandle(handle) {
     stopWatching();
@@ -1832,6 +2566,7 @@
     });
     folderHandle = handle;
     folderKnownFiles = new Set();
+    galleryOrder = null; // browser folder-watch has no per-folder config file
     btnFolder.classList.add('watching');
     btnRefresh.classList.add('watching');
     await scanFolder();
@@ -1868,7 +2603,7 @@
         const dot = name.lastIndexOf('.');
         if (dot < 0) continue;
         const ext = name.substring(dot).toLowerCase();
-        if (!imageExts.includes(ext)) continue;
+        if (!mediaExts.includes(ext)) continue;
 
         folderKnownFiles.add(name);
         try {
@@ -1893,7 +2628,7 @@
     }
 
     if (added) {
-      images.sort((a, b) => a.file.name.localeCompare(b.file.name, undefined, { numeric: true, sensitivity: 'base' }));
+      sortImages();
       render();
       showControls();
       ensureThumbs(thumbTargetW(getColumns()));
@@ -2028,16 +2763,22 @@
     e.preventDefault();
   });
 
+  // True only for drags carrying external files — internal tile reorders don't
+  // set a 'Files' type, so the add-images overlay/flow ignores them.
+  function isFileDrag(e) {
+    return !!(e.dataTransfer && [...e.dataTransfer.types].includes('Files'));
+  }
+
   document.addEventListener('dragenter', (e) => {
     e.preventDefault();
-    if (images.length > 0) {
+    if (images.length > 0 && isFileDrag(e)) {
       dragCounter++;
       gridDropOverlay.classList.add('visible');
     }
   });
 
   document.addEventListener('dragleave', (e) => {
-    if (images.length > 0) {
+    if (images.length > 0 && isFileDrag(e)) {
       dragCounter--;
       if (dragCounter <= 0) {
         dragCounter = 0;
@@ -2109,6 +2850,11 @@
     selectFolder();
   });
 
+  btnResetOrder.addEventListener('click', (e) => {
+    e.stopPropagation();
+    resetOrder();
+  });
+
   // ── Focus overlay events ──
 
   focusOverlay.addEventListener('click', (e) => {
@@ -2134,28 +2880,7 @@
 
     const sections = getVisiblePromptSections(images[focusedIdx]);
     const copyText = sections.map(section => `${section.title}\n${section.text}`).join('\n\n');
-    if (!copyText) return;
-
-    try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(copyText);
-      } else {
-        const tempTextarea = document.createElement('textarea');
-        tempTextarea.value = copyText;
-        tempTextarea.style.position = 'fixed';
-        tempTextarea.style.left = '-9999px';
-        document.body.appendChild(tempTextarea);
-        tempTextarea.focus();
-        tempTextarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(tempTextarea);
-      }
-      promptCopy.textContent = 'copied';
-      setTimeout(() => { promptCopy.textContent = 'copy'; }, 1200);
-    } catch (err) {
-      promptCopy.textContent = 'failed';
-      setTimeout(() => { promptCopy.textContent = 'copy'; }, 1200);
-    }
+    if (copyText) copyToClipboard(copyText, promptCopy);
   });
 
   focusOverlay.addEventListener('mousemove', () => {
@@ -2179,6 +2904,8 @@
 
   focusOverlay.addEventListener('wheel', (e) => {
     if (focusedIdx === -1) return;
+    if (focusLocked()) return; // no zoom/pan on video or in side-by-side
+    if (promptDrawer.contains(e.target)) return; // let the prompt text scroll natively
     e.preventDefault();
     e.stopPropagation();
     const direction = e.deltaY < 0 ? 1 : -1;
@@ -2190,6 +2917,7 @@
 
   focusOverlay.addEventListener('mousedown', (e) => {
     if (focusedIdx === -1) return;
+    if (focusLocked()) return;
     panDragMoved = false;
     if (
       focusZoom <= 1 ||
@@ -2244,8 +2972,16 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (sidebarCtxMenu.style.display === 'block') {
-        hideSidebarContextMenu();
+      if (confirmOverlay.classList.contains('visible')) {
+        resolveConfirm(false);
+        return;
+      }
+      if (ctxMenu.style.display === 'block') {
+        hideContextMenu();
+        return;
+      }
+      if (splitPick !== -1) {
+        cancelSidePick();
         return;
       }
       if (focusedIdx !== -1) {
@@ -2260,6 +2996,12 @@
       return;
     }
     if (focusedIdx === -1) return;
+    // Space toggles playback regardless of which element holds DOM focus.
+    if (e.key === ' ' && focusIsVideo()) {
+      e.preventDefault();
+      focusVideo.paused ? focusVideo.play().catch(() => {}) : focusVideo.pause();
+      return;
+    }
     if (e.key === 'ArrowLeft') {
       clearTimeout(focusNavTimer);
       focusOverlay.classList.remove('focus-nav-visible');
@@ -2322,6 +3064,7 @@
       path: d.path,
       name: d.name,
       mtime: d.mtime ?? 0,
+      birthtime: d.birthtime ?? 0,
       expanded: false,
       children: null,
     }));
@@ -2341,7 +3084,8 @@
       sidebarState.width        = saved.sidebarWidth ?? 220;
       sidebarState.activeFolder = null;  // always boot to empty drop zone
       sidebarState.expandedPaths = new Set(saved.expandedFolders ?? []);
-      sidebarState.sortMode     = saved.sortMode ?? 'name';
+      // 'date' was the pre-dropdown name for date-modified
+      sidebarState.sortMode     = saved.sortMode === 'date' ? 'modified' : (saved.sortMode ?? 'name');
       sidebarState.sortDir      = saved.sortDir ?? 'asc';
 
       for (const r of (saved.roots ?? [])) {
@@ -2417,10 +3161,10 @@
     btnSidebarOpen.addEventListener('click', openSidebar);
     btnAddRoot.addEventListener('click', addFolderRoot);
 
-    btnSortMode.addEventListener('click', () => {
-      sidebarState.sortMode = sidebarState.sortMode === 'name' ? 'date' : 'name';
-      // Sensible default direction per field: name → A–Z (asc), date → newest (desc)
-      sidebarState.sortDir = sidebarState.sortMode === 'date' ? 'desc' : 'asc';
+    sortModeSelect.addEventListener('change', () => {
+      sidebarState.sortMode = sortModeSelect.value;
+      // Sensible default direction per field: name → A–Z (asc), dates → newest (desc)
+      sidebarState.sortDir = sidebarState.sortMode === 'name' ? 'asc' : 'desc';
       updateSortButtons();
       renderSidebar();
       saveSidebarState();
@@ -2447,56 +3191,80 @@
     }, { passive: true });
   }
 
-  // Right-click context menu for sidebar folder rows. Items are data-driven so
-  // adding a new action is a one-line append.
+  // Right-click context menus. One menu element and one show function serve
+  // both the sidebar tree and the grid; items are data-driven so adding a new
+  // action is a one-line append. An optional `show(arg)` hides an item that
+  // doesn't apply to the thing being clicked.
   const SIDEBAR_CTX_ITEMS = [
     { label: 'Open Folder in Explorer',
       action: (p) => window.electronAPI?.openFolderInExplorer(p) },
+    { label: 'Delete Folder…', danger: true,
+      action: deleteFolder },
   ];
 
-  function hideSidebarContextMenu() {
-    sidebarCtxMenu.style.display = 'none';
+  const TILE_CTX_ITEMS = [
+    { label: 'View Side-by-Side…',
+      show: (i) => images.length > 1 && !isVideoItem(images[i]),
+      action: startSidePick },
+    { label: 'Delete to Recycle Bin', danger: true,
+      show: (i) => !!window.electronAPI && images[i].source === 'sidebar',
+      action: deleteImage },
+  ];
+
+  function hideContextMenu() {
+    ctxMenu.style.display = 'none';
   }
 
-  function showSidebarContextMenu(x, y, folderPath) {
-    sidebarCtxMenu.innerHTML = '';
-    for (const item of SIDEBAR_CTX_ITEMS) {
+  function showContextMenu(x, y, items, arg) {
+    ctxMenu.innerHTML = '';
+    for (const item of items) {
+      if (item.show && !item.show(arg)) continue;
       const el = document.createElement('div');
-      el.className = 'context-menu-item';
+      el.className = 'context-menu-item' + (item.danger ? ' danger' : '');
       el.textContent = item.label;
       el.addEventListener('click', (e) => {
         e.stopPropagation();
-        hideSidebarContextMenu();
-        item.action(folderPath);
+        hideContextMenu();
+        item.action(arg);
       });
-      sidebarCtxMenu.appendChild(el);
+      ctxMenu.appendChild(el);
     }
+    if (!ctxMenu.children.length) return;
     // Show off-screen first to measure, then clamp within the viewport.
-    sidebarCtxMenu.style.left = '0px';
-    sidebarCtxMenu.style.top = '0px';
-    sidebarCtxMenu.style.display = 'block';
-    const { width, height } = sidebarCtxMenu.getBoundingClientRect();
+    ctxMenu.style.left = '0px';
+    ctxMenu.style.top = '0px';
+    ctxMenu.style.display = 'block';
+    const { width, height } = ctxMenu.getBoundingClientRect();
     const left = Math.min(x, window.innerWidth - width - 4);
     const top = Math.min(y, window.innerHeight - height - 4);
-    sidebarCtxMenu.style.left = Math.max(0, left) + 'px';
-    sidebarCtxMenu.style.top = Math.max(0, top) + 'px';
+    ctxMenu.style.left = Math.max(0, left) + 'px';
+    ctxMenu.style.top = Math.max(0, top) + 'px';
   }
 
   sidebarTree.addEventListener('contextmenu', (e) => {
     const row = e.target.closest('.sidebar-row');
     if (!row || !row.dataset.path) return;
     e.preventDefault();
-    showSidebarContextMenu(e.clientX, e.clientY, row.dataset.path);
+    showContextMenu(e.clientX, e.clientY, SIDEBAR_CTX_ITEMS, row.dataset.path);
+  });
+
+  // render() rebuilds tiles in images[] order, so the child index is the index.
+  grid.addEventListener('contextmenu', (e) => {
+    const tile = e.target.closest('.tile');
+    if (!tile || splitPick !== -1) return;
+    e.preventDefault();
+    showContextMenu(e.clientX, e.clientY, TILE_CTX_ITEMS, [...grid.children].indexOf(tile));
   });
 
   // Dismiss on any click/right-click elsewhere or when the tree scrolls.
-  document.addEventListener('click', () => hideSidebarContextMenu());
+  document.addEventListener('click', () => hideContextMenu());
   document.addEventListener('contextmenu', (e) => {
-    if (!e.target.closest('.sidebar-row') && !e.target.closest('.context-menu')) {
-      hideSidebarContextMenu();
+    if (!e.target.closest('.sidebar-row') && !e.target.closest('.tile') &&
+        !e.target.closest('.context-menu')) {
+      hideContextMenu();
     }
   });
-  sidebarTree.addEventListener('scroll', () => hideSidebarContextMenu());
+  sidebarTree.addEventListener('scroll', () => hideContextMenu());
 
   function renderSidebar() {
     sidebarTree.innerHTML = '';
@@ -2634,8 +3402,9 @@
   function sortedFolders(children) {
     const dir = sidebarState.sortDir === 'asc' ? 1 : -1;
     const arr = [...children];
-    if (sidebarState.sortMode === 'date') {
-      arr.sort((a, b) => ((a.mtime ?? 0) - (b.mtime ?? 0)) * dir);
+    if (sidebarState.sortMode !== 'name') {
+      const key = sidebarState.sortMode === 'created' ? 'birthtime' : 'mtime';
+      arr.sort((a, b) => ((a[key] ?? 0) - (b[key] ?? 0)) * dir);
     } else {
       arr.sort((a, b) =>
         a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) * dir);
@@ -2644,18 +3413,15 @@
   }
 
   function updateSortButtons() {
-    if (!btnSortMode || !btnSortDir) return;
-    btnSortMode.textContent = sidebarState.sortMode;
-    if (sidebarState.sortMode === 'date') {
+    if (!sortModeSelect || !btnSortDir) return;
+    sortModeSelect.value = sidebarState.sortMode;
+    if (sidebarState.sortMode !== 'name') {
       btnSortDir.textContent = sidebarState.sortDir === 'asc' ? '↑' : '↓';
       btnSortDir.title = sidebarState.sortDir === 'asc' ? 'Oldest first' : 'Newest first';
     } else {
       btnSortDir.textContent = sidebarState.sortDir === 'asc' ? '↓' : '↑';
       btnSortDir.title = sidebarState.sortDir === 'asc' ? 'A–Z' : 'Z–A';
     }
-    btnSortMode.title = sidebarState.sortMode === 'name'
-      ? 'Sorting by name — click for date'
-      : 'Sorting by date — click for name';
   }
 
   function appendChildren(container, children, depth) {
@@ -2698,12 +3464,85 @@
     sidebarState.roots = sidebarState.roots.filter(r => r.path !== rootPath);
 
     // Clear active folder if it was inside this root
-    if (sidebarState.activeFolder && sidebarState.activeFolder.startsWith(rootPath)) {
+    if (isInside(sidebarState.activeFolder, rootPath)) {
       window.electronAPI?.unwatchFolder(sidebarState.activeFolder);
       sidebarState.activeFolder = null;
       btnRefresh.classList.remove('watching');
     }
 
+    renderSidebar();
+    saveSidebarState();
+  }
+
+  // "Is child inside parent (or the same folder)?" Compared on normalised
+  // separators, which also closes the plain startsWith trap where C:\ab would
+  // otherwise swallow C:\abc.
+  function isInside(child, parent) {
+    if (!child || !parent) return false;
+    const c = child.replace(/\\/g, '/').replace(/\/+$/, '');
+    const p = parent.replace(/\\/g, '/').replace(/\/+$/, '');
+    return c === p || c.startsWith(p + '/');
+  }
+
+  // ── Delete confirmation ──
+  // Resolves on either button, Esc (handled in the keydown listener) or a
+  // backdrop click. Only one can be open at a time, so one pending resolver.
+  let confirmResolve = null;
+
+  function resolveConfirm(answer) {
+    confirmOverlay.classList.remove('visible');
+    const done = confirmResolve;
+    confirmResolve = null;
+    if (done) done(answer);
+  }
+
+  function confirmDelete(name, fullPath) {
+    confirmName.textContent = name;
+    confirmPath.textContent = fullPath;
+    confirmOverlay.classList.add('visible');
+    return new Promise(resolve => { confirmResolve = resolve; });
+  }
+
+  confirmCancel.addEventListener('click', () => resolveConfirm(false));
+  confirmOk.addEventListener('click', () => resolveConfirm(true));
+  confirmOverlay.addEventListener('click', (e) => {
+    if (e.target === confirmOverlay) resolveConfirm(false);
+  });
+
+  // Recursive, to the recycle bin, no undo — the confirmation is the safety net.
+  async function deleteFolder(folderPath) {
+    if (!window.electronAPI) return;
+    const name = folderPath.split(/[\\/]/).pop();
+    if (!await confirmDelete(name, folderPath)) return;
+
+    // Settle any image mid-grace first — once the folder is in the bin its
+    // trashFile() would fail and report a spurious "delete failed".
+    await commitPendingDelete();
+
+    // Unwatch before trashing: fs.watch holds a directory handle. On failure the
+    // folder is left collapsed — re-expand to restore the watcher.
+    const node = findNodeByPath(sidebarState.roots, folderPath);
+    if (node) {
+      pruneExpandedDescendants(node);
+      node.expanded = false;
+    }
+    sidebarState.expandedPaths.delete(folderPath);
+    window.electronAPI.unwatchFolder(folderPath);
+
+    if (!await window.electronAPI.trashFolder(folderPath)) {
+      showToast('delete failed', null);
+      renderSidebar();
+      return;
+    }
+
+    if (isInside(sidebarState.activeFolder, folderPath)) clearAll();
+
+    if (sidebarState.roots.some(r => r.path === folderPath)) {
+      removeFolderRoot(folderPath); // handles pruning, re-render and state save
+      return;
+    }
+
+    removeNodeByPath(sidebarState.roots, folderPath);
     renderSidebar();
     saveSidebarState();
   }
@@ -2717,6 +3556,20 @@
       }
     }
     return null;
+  }
+
+  // Drop a node from wherever it sits in the tree. The parent folder may not be
+  // watched, so the tree-sync half of handleFolderChanged can't be relied on.
+  function removeNodeByPath(nodes, targetPath) {
+    for (const node of nodes) {
+      if (!node.children) continue;
+      if (node.children.some(c => c.path === targetPath)) {
+        node.children = node.children.filter(c => c.path !== targetPath);
+        return true;
+      }
+      if (removeNodeByPath(node.children, targetPath)) return true;
+    }
+    return false;
   }
 
   function pruneExpandedDescendants(node) {
@@ -2738,10 +3591,20 @@
     };
   }
 
-  // Version on-disk image URLs by mtime so a same-name swap (delete + recreate)
-  // changes the URL → Chromium cache miss → the protocol handler re-reads disk.
+  // Version on-disk media URLs by mtime so a same-name swap (delete + recreate)
+  // changes the URL → Chromium cache miss → the bytes get re-read from disk.
+  //
+  // Video deliberately uses plain `file://` rather than the `local-file://`
+  // protocol handler: Chromium's media pipeline refuses custom schemes
+  // (MEDIA_ERR_SRC_NOT_SUPPORTED), while its built-in file handler gives ranged,
+  // seekable reads and same-origin canvas access for poster frames — both of
+  // which the handler would otherwise have to reimplement.
   function sidebarFileUrl(filePath, mtime) {
-    return 'local-file://' + encodeURIComponent(filePath) + '?v=' + (mtime || 0);
+    const v = '?v=' + (mtime || 0);
+    if (isVideo(filePath)) {
+      return 'file:///' + filePath.replace(/\\/g, '/').split('/').map(encodeURIComponent).join('/') + v;
+    }
+    return 'local-file://' + encodeURIComponent(filePath) + v;
   }
 
   function handleFolderChanged({ path, files, dirs }) {
@@ -2758,9 +3621,10 @@
         return newByPath.has(img.path);
       });
 
-      // Add new images
+      // Add new images. Paths mid-grace are deliberately skipped — they're out
+      // of images[] but still on disk, so they'd otherwise look brand new.
       for (const { path: filePath, mtime } of files) {
-        if (!currentPaths.has(filePath)) {
+        if (!currentPaths.has(filePath) && !pendingPaths.has(filePath)) {
           images.push({
             url: sidebarFileUrl(filePath, mtime),
             path: filePath,
@@ -2788,9 +3652,7 @@
         }
       }
 
-      images.sort((a, b) =>
-        a.file.name.localeCompare(b.file.name, undefined, { numeric: true, sensitivity: 'base' })
-      );
+      sortImages();
       render();
       ensureThumbs(thumbTargetW(getColumns()));
     }
@@ -2807,7 +3669,7 @@
       // Add new subdirectories
       for (const d of dirs) {
         if (!existingPaths.has(d.path)) {
-          node.children.push({ path: d.path, name: d.name, mtime: d.mtime ?? 0, expanded: false, children: null });
+          node.children.push({ path: d.path, name: d.name, mtime: d.mtime ?? 0, birthtime: d.birthtime ?? 0, expanded: false, children: null });
         }
       }
 
@@ -2835,6 +3697,7 @@
           path: d.path,
           name: d.name,
           mtime: d.mtime ?? 0,
+          birthtime: d.birthtime ?? 0,
           expanded: false,
           children: null,
         }));
@@ -2858,6 +3721,7 @@
 
   async function openFolder(folderPath, restoring = false) {
     if (!window.electronAPI) return;
+    await commitPendingDelete();
 
     // Unwatch the previous active folder before switching
     if (sidebarState.activeFolder && sidebarState.activeFolder !== folderPath) {
@@ -2878,6 +3742,9 @@
     images = [];
     userColumns = null;
 
+    // Load this folder's saved manual order (null = fall back to name sort)
+    galleryOrder = (await window.electronAPI.loadGallery(folderPath))?.order ?? null;
+
     for (const { path: filePath, mtime } of result.files) {
       images.push({
         url: sidebarFileUrl(filePath, mtime),
@@ -2891,9 +3758,7 @@
       });
     }
 
-    images.sort((a, b) =>
-      a.file.name.localeCompare(b.file.name, undefined, { numeric: true, sensitivity: 'base' })
-    );
+    sortImages();
 
     sidebarState.activeFolder = folderPath;
     window.electronAPI.watchFolder(folderPath);
@@ -2917,6 +3782,11 @@
       scheduleReconcileThumbs();
     }
   });
+
+  // The grace window must not survive the window closing. invoke() is fire-and
+  // -forget here: the message reaches the main process even though the promise
+  // never settles.
+  window.addEventListener('beforeunload', () => { commitPendingDelete(); });
 
   // ── Init ──
   render();

@@ -4,17 +4,27 @@ const { app, BrowserWindow, ipcMain, Menu, dialog, protocol, shell } = require('
 const path = require('path');
 const fs = require('fs');
 
-const DEFAULT_STATE = { width: 1280, height: 800, x: undefined, y: undefined };
+// Size only — position is never restored, the window always opens centered.
+const DEFAULT_STATE = { width: 1280, height: 800 };
 
 const IMAGE_EXTS = new Set(['.jpg','.jpeg','.png','.gif','.webp','.bmp','.svg','.avif']);
+// Only containers Chromium decodes — .mkv/.avi (no demuxer) and .ogv (Theora was
+// removed in Chrome 123) would otherwise list as tiles that can never play.
+const VIDEO_EXTS = new Set(['.mp4','.m4v','.mov','.webm']);
+const MEDIA_EXTS = new Set([...IMAGE_EXTS, ...VIDEO_EXTS]);
 const folderWatchers = new Map(); // path → { watcher, timer, sender }
 
-// List a directory's image files and subfolders. Files carry mtime so the
-// renderer can version URLs (`?v=<mtime>`) and detect same-name swaps.
-function listImageDir(dirPath) {
+// Per-folder config (manual image order + future settings) lives inside the
+// folder itself so it travels with it. Hidden and non-media, so it never shows
+// up in listMediaDir's results.
+const GALLERY_FILE = '.img-tile-viewer.json';
+
+// List a directory's media files (images + videos) and subfolders. Files carry
+// mtime so the renderer can version URLs (`?v=<mtime>`) and detect same-name swaps.
+function listMediaDir(dirPath) {
   const entries = fs.readdirSync(dirPath, { withFileTypes: true });
   const files = entries
-    .filter(e => e.isFile() && IMAGE_EXTS.has(path.extname(e.name).toLowerCase()))
+    .filter(e => e.isFile() && MEDIA_EXTS.has(path.extname(e.name).toLowerCase()))
     .map(e => {
       const full = path.join(dirPath, e.name);
       let mtime = 0;
@@ -25,9 +35,9 @@ function listImageDir(dirPath) {
     .filter(e => e.isDirectory() && !e.name.startsWith('.'))
     .map(e => {
       const full = path.join(dirPath, e.name);
-      let mtime = 0;
-      try { mtime = fs.statSync(full).mtimeMs; } catch { /* keep 0 */ }
-      return { name: e.name, path: full, mtime };
+      let mtime = 0, birthtime = 0;
+      try { const st = fs.statSync(full); mtime = st.mtimeMs; birthtime = st.birthtimeMs; } catch { /* keep 0 */ }
+      return { name: e.name, path: full, mtime, birthtime };
     });
   return { files, dirs };
 }
@@ -50,8 +60,8 @@ function loadWindowState() {
 
 function saveWindowState(win) {
   if (win.isMaximized() || win.isFullScreen()) return;
-  const { width, height, x, y } = win.getBounds();
-  fs.writeFileSync(stateFile(), JSON.stringify({ width, height, x, y }));
+  const { width, height } = win.getBounds();
+  fs.writeFileSync(stateFile(), JSON.stringify({ width, height }));
 }
 
 function createWindow() {
@@ -60,8 +70,7 @@ function createWindow() {
   const win = new BrowserWindow({
     width: state.width,
     height: state.height,
-    x: state.x,
-    y: state.y,
+    center: true,
     frame: false,
     backgroundColor: '#0e0e0e',
     icon: path.join(__dirname, 'assets', 'icon.ico'),
@@ -122,7 +131,7 @@ function registerIpc() {
 
   ipcMain.handle('folder:list-dir', (_event, dirPath) => {
     try {
-      return listImageDir(dirPath);
+      return listMediaDir(dirPath);
     } catch {
       return null;
     }
@@ -150,7 +159,7 @@ function registerIpc() {
       entry.timer = setTimeout(() => {
         if (entry.sender.isDestroyed()) { folderWatchers.delete(dirPath); return; }
         try {
-          const { files, dirs } = listImageDir(dirPath);
+          const { files, dirs } = listMediaDir(dirPath);
           entry.sender.send('folder:changed', { path: dirPath, files, dirs });
         } catch {
           entry.sender.send('folder:changed', { path: dirPath, files: null, dirs: null });
@@ -161,11 +170,51 @@ function registerIpc() {
     folderWatchers.set(dirPath, entry);
   });
 
+  ipcMain.handle('folder:load-gallery', (_event, dirPath) => {
+    try {
+      return JSON.parse(fs.readFileSync(path.join(dirPath, GALLERY_FILE), 'utf8'));
+    } catch {
+      return null;
+    }
+  });
+
+  // Merge the patch into any existing config so future keys survive. A null
+  // `order` in the patch deletes the key (that's how the renderer resets order).
+  ipcMain.handle('folder:save-gallery', (_event, dirPath, patch) => {
+    const file = path.join(dirPath, GALLERY_FILE);
+    let config = {};
+    try { config = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch { /* new file */ }
+    config = { version: 1, ...config, ...patch };
+    if (patch && patch.order === null) delete config.order;
+    try { fs.writeFileSync(file, JSON.stringify(config)); } catch { /* best-effort */ }
+  });
+
   ipcMain.handle('folder:open-in-explorer', async (_event, dirPath) => {
     try {
       if (!fs.statSync(dirPath).isDirectory()) return false;
       const err = await shell.openPath(dirPath); // returns '' on success, message on failure
       return err === '';
+    } catch { return false; }
+  });
+
+  // Move a media file to the OS trash (Recycle Bin on Windows). Validated here
+  // so a mis-wired renderer call can't bin something arbitrary.
+  ipcMain.handle('file:trash', async (_event, filePath) => {
+    try {
+      if (!fs.statSync(filePath).isFile()) return false;
+      if (!MEDIA_EXTS.has(path.extname(filePath).toLowerCase())) return false;
+      await shell.trashItem(filePath);
+      return true;
+    } catch { return false; }
+  });
+
+  // Move a folder and its contents to the OS trash. The renderer unwatches the
+  // folder first — fs.watch holds a directory handle.
+  ipcMain.handle('folder:trash', async (_event, dirPath) => {
+    try {
+      if (!fs.statSync(dirPath).isDirectory()) return false;
+      await shell.trashItem(dirPath);
+      return true;
     } catch { return false; }
   });
 
@@ -199,6 +248,9 @@ app.whenReady().then(() => {
     '.svg': 'image/svg+xml', '.avif': 'image/avif',
   };
 
+  // Images only. Video goes to the renderer as a plain `file://` URL instead —
+  // Chromium's media pipeline rejects custom schemes (MEDIA_ERR_SRC_NOT_SUPPORTED)
+  // and its built-in file handler already does ranged, seekable reads.
   protocol.handle('local-file', (request) => {
     try {
       // Strip any cache-busting query (`?v=<mtime>`) before resolving the path —
