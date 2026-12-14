@@ -66,7 +66,7 @@ Full-screen dark canvas with a centered dashed-border box. Accepts drag-and-drop
 - Grid is centered with `position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%)`
 - Row heights are computed from aspect ratios via `fitGrid()` so rows pack tightly with letterboxing only above/below the entire grid
 - Additional files can be dropped onto the grid at any time
-- **Right-click a tile** for the tile context menu (*View Side-by-Side…*, *Delete to Recycle Bin*). It shares the `#context-menu` element and `showContextMenu()` with the sidebar tree; both are driven by item tables (`TILE_CTX_ITEMS`, `SIDEBAR_CTX_ITEMS`) where each entry can carry an optional `show(arg)` predicate, so a new action is a one-line append
+- **Right-click a tile** for the tile context menu (*View Side-by-Side…*, *View Metadata*, *Delete to Recycle Bin*). It shares the `#context-menu` element and `showContextMenu()` with the sidebar tree; both are driven by item tables (`TILE_CTX_ITEMS`, `SIDEBAR_CTX_ITEMS`) where each entry can carry an optional `show(arg)` predicate, so a new action is a one-line append
 - **Every tile is an `<img>`, video included** — a video tile shows a poster frame extracted by `makeVideoThumb()` (seek a hidden `<video>`, draw to canvas, encode webp). Keeping tiles uniform is what lets `fitGrid()` stay `naturalWidth`-based with no video branch. Video tiles get `.tile.video`, whose `::after` draws the ▶ play badge.
 
 ### 3. Focus View (single item)
@@ -80,8 +80,14 @@ For video:
 - The prompt (✎) button is hidden — the drawer reads the whole file over IPC hunting PNG text chunks, which is a pointless large read on a video
 - Playback stops **immediately** on close/navigate, before the 180 ms fade; `releaseFocusVideo()` then clears `src` and calls `load()` to drop the decoder
 
-### 3b. Side-by-Side View (a pair)
-*View Side-by-Side…* arms pick mode (`#grid.picking` — grid dims, crosshair cursor, `#pick-hint` shows); the next tile click supplies the partner and `openSplit()` reuses `#focus-overlay` with a `.split` class, sizing `#focus-img` and `#focus-img-b` to half the overlay each. **Images only** — the overlay holds a single `<video>`, and a second decoder courts the exhaustion trap in [Gotchas](#gotchas). Zoom/pan, the nav arrows and the prompt button are all off, and any re-render cancels pick mode because the picked index would no longer line up.
+### 3b. Side-by-Side View (2–3 images)
+*View Side-by-Side…* arms pick mode (`#grid.picking`: the grid dims, the cursor becomes a crosshair and `#pick-hint` shows). The next tile click supplies the partner, and `openSplit()` reuses `#focus-overlay` with a `.split` class. The compare set is `splitItems`, which holds imgData **objects** rather than indices, because `images[]` re-indexes on render/delete. Slots are `#focus-img`, `#focus-img-b` and `#focus-img-c`. `layoutSplit()` gives every image one shared height, `min(H, W / Σaspect)`, so they pack edge to edge with no gap. A `ResizeObserver` on the overlay re-runs it.
+
+A round `#split-add` **+** on the right shows on mouse move, using the same 2 s timer as the nav arrows, and is hidden (`.split-full`) once 3 images are in. It opens `#film-strip`, a bottom strip listing the grid's non-video images, in **add mode**: thumbs already in the compare are outlined and locked, and clicking another appends it.
+
+Hovering an image shows two per-slot buttons, positioned by `placeSlotBtns()` from the slot's offsets: an **×** top-centre (`#split-remove`) and a **swap** bottom-centre (`#split-swap`, the `--icon-swap` SVG data-URI used as a CSS mask). × removes that image; removing one of two drops to normal single focus on the survivor. Swap sets `swapSlot` and opens the strip in **swap mode**: the outgoing image dims with the swap icon pinned mid-image (`.swapping`), and its thumb is wrapped in `span.swap-out`, which badges it with the same icon. Clicking a thumb replaces that slot; clicking another compare image trades the two places, so swap doubles as reordering. The strip auto-closes after each click. Esc, × and a backdrop click close only the strip, and `closeFilmStrip()` is what clears swap state. **Images only** — the overlay holds a single `<video>`, and a second decoder courts the exhaustion trap in [Gotchas](#gotchas). Zoom/pan, the nav arrows and the prompt button are all off, the prompt drawer is forced hidden by CSS (`#focus-overlay.split #prompt-drawer`), and any re-render cancels pick mode because the picked index would no longer line up.
+
+In Electron (not fullscreen) the split overlay gets `padding-top: 32px` so the row clears the window-chrome strip; without it the top of each image, and the × buttons with it, sat under `#drag-strip`. `layoutSplit()` subtracts that padding from the available height, so keep the two in step.
 
 ### 4. Controls Overlay
 Appears on mouse movement, fades out after ~2 seconds of inactivity. Stays visible while hovered.
@@ -91,7 +97,7 @@ Appears on mouse movement, fades out after ~2 seconds of inactivity. Stays visib
 | **x** | Top-right | Clear all media, return to drop zone |
 | **+** | Top-left | Open file picker to add more media |
 | **Slider** | Bottom-center | Adjust columns per row (1–10) |
-| **Esc** | Keyboard | Close the confirm modal / context menu / pick mode, else close focus view, else clear all |
+| **Esc** | Keyboard | Close the confirm modal / context menu / pick mode / film strip, else close focus view, else clear all |
 
 ### 4b. Toast (bottom-right)
 `showToast(message, onUndo)` drives `#toast`. With an undo callback it stays until resolved and `#toast-bar` drains via a CSS keyframe; without one it's a plain notice that self-hides. Only used for deletes so far.
@@ -103,7 +109,7 @@ A frameless-window drag strip (`#drag-strip`) with custom min/maximize/close but
 
 Auto-column logic (`defaultColumns`):
 - 1 item = 1 column
-- 2+ items = `ceil(n / 2)` columns, capped at 10
+- 2+ items = `ceil(n / 2)` columns, min 2, capped at 10
 
 The slider overrides auto-columns when adjusted. Clearing resets to auto.
 

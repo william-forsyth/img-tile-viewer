@@ -30,6 +30,8 @@
     --sidebar-active-border: #4a9eff;
     --sidebar-active-color: #4a9eff;
     --sidebar-root-icon: #e8a040;
+    /* Two arrows chasing round a circle. Used as a mask so it takes currentColor. */
+    --icon-swap: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12a8 8 0 0 1 14-5.3'/%3E%3Cpath d='M18 3v4h-4'/%3E%3Cpath d='M20 12a8 8 0 0 1-14 5.3'/%3E%3Cpath d='M6 21v-4h4'/%3E%3C/svg%3E");
   }
 
   html, body {
@@ -576,19 +578,184 @@
   #focus-overlay.video #focus-img { display: none; }
   #focus-overlay.video #focus-video { display: block; }
 
-  /* Side-by-side: both images share the overlay, each contained in its half.
-     Zoom/pan is off here (focusLocked()), so no transform handling is needed. */
-  #focus-img-b { display: none; user-select: none; }
+  /* Side-by-side: 2–3 images packed edge to edge. layoutSplit() sets each
+     slot's width/height inline from its aspect ratio, so they share one height
+     and the spare space falls outside the row. Zoom/pan is off (focusLocked()). */
+  #focus-img-b,
+  #focus-img-c { display: none; user-select: none; }
 
   #focus-overlay.split #focus-img,
-  #focus-overlay.split #focus-img-b {
+  #focus-overlay.split #focus-img-b.filled,
+  #focus-overlay.split #focus-img-c.filled {
     display: block;
-    width: 50%;
-    max-width: 50%;
-    height: 100%;
-    object-fit: contain;
+    flex: none;
+    max-width: none;
+    max-height: none;
+    object-fit: fill;
     transform: none;
+    transition: none;
     cursor: default;
+  }
+
+  /* + appears with mouse movement (same timer as the nav arrows). */
+  #split-add {
+    position: absolute;
+    right: 24px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.08);
+    color: var(--text-mid);
+    font-size: 22px;
+    font-family: inherit;
+    line-height: 1;
+    padding: 0;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity var(--transition-fast) ease, background var(--transition-fast) ease, color var(--transition-fast) ease;
+  }
+  #focus-overlay.split #split-add { display: flex; }
+  #focus-overlay.split.focus-nav-visible #split-add,
+  #split-add:hover { opacity: 1; }
+  #split-add:hover { background: rgba(0,0,0,0.85); color: var(--text-bright); }
+  #focus-overlay.strip-open #split-add { opacity: 0; pointer-events: none; }
+  #focus-overlay.split-full #split-add { display: none; }
+  /* Keep the compare row out from under the 32px window-chrome strip, or its
+     top edge (and the X buttons) hide beneath it. layoutSplit() reads this. */
+  body:not(.no-electron):not(.fullscreen) #focus-overlay.split { padding-top: 32px; }
+  /* The prompt drawer reads one image; it has no place over a compare. */
+  #focus-overlay.split #prompt-drawer { display: none; }
+
+  /* Per-image hover controls: X top-centre, swap bottom-centre. placeSlotBtns()
+     positions them over the hovered slot and adds .on. */
+  .split-slot-btn {
+    position: absolute;
+    width: 32px;
+    height: 32px;
+    margin-left: -16px;
+    border-radius: 50%;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.08);
+    color: var(--text-mid);
+    font-size: 18px;
+    font-family: inherit;
+    line-height: 1;
+    padding: 0;
+    cursor: pointer;
+    z-index: 2;
+    transition: background var(--transition-fast) ease, color var(--transition-fast) ease;
+  }
+  .split-slot-btn:hover { background: rgba(0,0,0,0.85); color: var(--text-bright); }
+  #focus-overlay.split .split-slot-btn.on { display: flex; }
+  #split-swap::before {
+    content: '';
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    -webkit-mask: var(--icon-swap) center / contain no-repeat;
+    mask: var(--icon-swap) center / contain no-repeat;
+  }
+  /* Swap in progress: the outgoing image dims and keeps its swap marker. */
+  #focus-overlay.strip-open:not(.swapping) .split-slot-btn,
+  #focus-overlay.swapping #split-remove { display: none; }
+  #focus-overlay.swapping #split-swap { color: var(--sidebar-active-color); border-color: var(--sidebar-active-border); pointer-events: none; }
+  #focus-overlay.split img.swap-out { opacity: 0.4; }
+
+  /* Film strip: the grid's images, along the bottom. */
+  #film-strip {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 92px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px;
+    background: var(--surface);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid rgba(255,255,255,0.06);
+    cursor: default;
+    z-index: 3; /* above the per-slot buttons */
+    opacity: 0;
+    transform: translateY(100%);
+    pointer-events: none;
+    transition: opacity var(--transition-fast) ease, transform var(--transition-fast) ease;
+  }
+  #focus-overlay.strip-open #film-strip {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+  #film-strip-close {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 3px;
+    color: var(--text-dim);
+    font-size: 15px;
+    font-family: inherit;
+    line-height: 1;
+    padding: 0;
+    cursor: pointer;
+    transition: color var(--transition-fast) ease, background var(--transition-fast) ease;
+  }
+  #film-strip-close:hover { color: var(--text-bright); background: rgba(0,0,0,0.85); }
+  #film-strip-track {
+    flex: 1;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+  }
+  #film-strip-track img {
+    flex: none;
+    height: 72px;
+    width: auto;
+    display: block;
+    opacity: 0.6;
+    outline: 2px solid transparent;
+    outline-offset: -2px;
+    cursor: pointer;
+    transition: opacity 120ms ease, outline-color 120ms ease;
+  }
+  #film-strip-track img:hover { opacity: 1; }
+  #film-strip-track img.in-compare { opacity: 1; outline-color: var(--sidebar-active-border); }
+  #film-strip-track img.locked { opacity: 0.2; cursor: not-allowed; }
+  #film-strip-track img.in-compare.locked { opacity: 1; }
+  /* Swap mode: the outgoing image's thumb wears the swap icon. */
+  #film-strip-track span.swap-out { position: relative; flex: none; }
+  #film-strip-track span.swap-out::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 24px;
+    height: 24px;
+    margin: -12px 0 0 -12px;
+    background: var(--sidebar-active-color);
+    -webkit-mask: var(--icon-swap) center / contain no-repeat;
+    mask: var(--icon-swap) center / contain no-repeat;
+    pointer-events: none;
   }
 
   #focus-close {
@@ -678,6 +845,30 @@
     color: var(--text-mid);
     font-size: 11px;
     letter-spacing: 0.4px;
+    white-space: nowrap;
+  }
+
+  #prompt-pills {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .prompt-pill {
+    max-width: 280px;
+    padding: 3px 8px;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 3px;
+    background: rgba(8, 8, 8, 0.9);
+    color: var(--text-mid);
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    user-select: text;
+    -webkit-user-select: text;
   }
 
   #prompt-copy {
@@ -1414,7 +1605,15 @@
 <div id="focus-overlay">
   <img id="focus-img" draggable="false">
   <img id="focus-img-b" draggable="false">
+  <img id="focus-img-c" draggable="false">
   <video id="focus-video" controls playsinline></video>
+  <button id="split-add" title="Add to compare">+</button>
+  <button id="split-remove" class="split-slot-btn" title="Remove from compare">&times;</button>
+  <button id="split-swap" class="split-slot-btn" title="Swap image"></button>
+  <div id="film-strip">
+    <button id="film-strip-close" title="Close (Esc)">&times;</button>
+    <div id="film-strip-track"></div>
+  </div>
   <button id="focus-prompt" title="Show prompt">&#9998;</button>
   <div id="focus-close">&times;</div>
   <button id="focus-prev">&#8249;</button>
@@ -1422,6 +1621,7 @@
   <section id="prompt-drawer" aria-label="Image prompt">
     <div id="prompt-drawer-header">
       <div id="prompt-drawer-title">prompt metadata</div>
+      <div id="prompt-pills"></div>
       <button id="prompt-copy" type="button">copy</button>
     </div>
     <div id="prompt-content"></div>
@@ -1488,6 +1688,14 @@
   const focusOverlay = document.getElementById('focus-overlay');
   const focusImg     = document.getElementById('focus-img');
   const focusImgB    = document.getElementById('focus-img-b');
+  const focusImgC    = document.getElementById('focus-img-c');
+  const splitSlots   = [focusImg, focusImgB, focusImgC];
+  const splitAdd     = document.getElementById('split-add');
+  const splitRemove  = document.getElementById('split-remove');
+  const splitSwap    = document.getElementById('split-swap');
+  const filmStrip    = document.getElementById('film-strip');
+  const filmTrack    = document.getElementById('film-strip-track');
+  const filmClose    = document.getElementById('film-strip-close');
   const focusVideo   = document.getElementById('focus-video');
   const focusClose   = document.getElementById('focus-close');
   const focusPrompt  = document.getElementById('focus-prompt');
@@ -1496,6 +1704,7 @@
   const promptDrawer = document.getElementById('prompt-drawer');
   const promptCopy   = document.getElementById('prompt-copy');
   const promptContent = document.getElementById('prompt-content');
+  const promptPills  = document.getElementById('prompt-pills');
   const sidebarPanel    = document.getElementById('sidebar-panel');
   const sidebarResize   = document.getElementById('sidebar-resize');
   const sidebarTree     = document.getElementById('sidebar-tree');
@@ -1533,7 +1742,11 @@
   let panDragStartY = 0;
   let panDragMoved  = false;
   let splitPick     = -1;   // index of image A while picking a side-by-side partner
-  let splitB        = -1;   // index of image B while the split view is open
+  let hoverSlot     = -1;   // split slot under the pointer (its X/swap buttons are showing)
+  let swapSlot      = -1;   // split slot being swapped out while the film strip is open
+  let splitItems    = [];   // imgData objects in the compare view ([] = not split).
+                            // Objects, not indices: images[] re-indexes on render/delete.
+  const SPLIT_MAX   = 3;
 
   // Deferred delete. Windows has no restore-from-recycle-bin API and Electron
   // wraps none, so undo delays the trash rather than reversing it: the tile
@@ -1566,7 +1779,7 @@
 
   function defaultColumns(n) {
     if (n <= 1) return 1;
-    return Math.min(Math.ceil(n / 2), 10);
+    return Math.min(Math.max(2, Math.ceil(n / 2)), 10);
   }
 
   function getColumns() {
@@ -2257,14 +2470,71 @@
     }];
   }
 
+  // ComfyUI inputs are either literals or links ([nodeId, outputIdx]). Follow a
+  // link to its source node and take the same-named input, else its first literal
+  // (e.g. noise_seed -> Seed (rgthree).seed, sampler_name -> Sampler Selector).
+  function resolveInput(payload, value, key) {
+    for (let hops = 0; hops < 10 && Array.isArray(value) && payload[value[0]]; hops++) {
+      const inputs = payload[value[0]].inputs || {};
+      value = key in inputs
+        ? inputs[key]
+        : Object.values(inputs).find(v => v != null && typeof v !== 'object');
+    }
+    return value == null || typeof value === 'object' ? null : value;
+  }
+
+  // [label, value] pairs for the drawer-header pills. Sampler values all come
+  // from the first KSampler so its seed is the primary one; detailers (FaceDetailer
+  // etc.) only count when there is no KSampler at all.
+  function extractComfyParams(payload) {
+    if (!payload || typeof payload !== 'object') return [];
+    const nodes = Object.values(payload).filter(n => n && n.inputs);
+    const params = [];
+
+    const loader = nodes.find(n => n.inputs.ckpt_name != null || n.inputs.unet_name != null);
+    const model = loader && resolveInput(payload, loader.inputs.ckpt_name ?? loader.inputs.unet_name, 'ckpt_name');
+    if (model != null) {
+      const full = String(model);
+      params.push(['Model', full.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''), full]);
+    }
+
+    const sampler = nodes.find(n => /KSampler/.test(n.class_type))
+      || nodes.find(n => n.inputs.steps != null && (n.inputs.seed != null || n.inputs.noise_seed != null));
+    if (sampler) {
+      const seedKey = sampler.inputs.noise_seed != null ? 'noise_seed' : 'seed';
+      [[seedKey, 'Seed'], ['steps', 'Steps'], ['cfg', 'CFG'], ['sampler_name', 'Sampler'],
+       ['scheduler', 'Scheduler'], ['denoise', 'Denoise']].forEach(([key, label]) => {
+        const v = resolveInput(payload, sampler.inputs[key], key);
+        if (v == null || (key === 'denoise' && Number(v) === 1)) return;
+        params.push([label, String(v)]);
+      });
+    }
+
+    return params;
+  }
+
+  function renderPromptPills(imgData) {
+    promptPills.innerHTML = '';
+    ((imgData && imgData.promptParams) || []).forEach(([label, value, full]) => {
+      const pill = document.createElement('span');
+      pill.className = 'prompt-pill';
+      pill.textContent = `${label}: ${value}`;
+      pill.title = `${label}: ${full || value}`;
+      promptPills.appendChild(pill);
+    });
+  }
+
   async function loadPromptForImage(imgData) {
     if (imgData.promptLoaded) return imgData.promptSections;
 
     imgData.promptLoaded = true;
     try {
-      imgData.promptSections = getPromptSections(extractPromptFromBuffer(await imgData.file.arrayBuffer()));
+      const raw = extractPromptFromBuffer(await imgData.file.arrayBuffer());
+      imgData.promptSections = getPromptSections(raw);
+      imgData.promptParams = extractComfyParams(parseJsonMaybe(cleanMetadataText(raw)));
     } catch (e) {
       imgData.promptSections = [];
+      imgData.promptParams = [];
     }
 
     return imgData.promptSections;
@@ -2390,18 +2660,21 @@
 
     if (!imgData.promptLoaded) {
       setPromptStatus('loading prompt metadata...');
+      renderPromptPills(null);
       loadPromptForImage(imgData).then(() => {
         if (images[focusedIdx] !== imgData) return;
         renderPromptSections(imgData);
+        renderPromptPills(imgData);
       });
       return;
     }
 
     renderPromptSections(imgData);
+    renderPromptPills(imgData);
   }
 
   function applyFocusTransform() {
-    if (splitB !== -1) return; // .split sizes both images; no transform to apply
+    if (splitItems.length) return; // layoutSplit() sizes the images; no transform to apply
     focusImg.style.transform = `translate(${focusPanX}px, ${focusPanY}px) scale(${focusZoom})`;
   }
 
@@ -2426,7 +2699,7 @@
   // Zoom and pan are off for video (they'd fight the scrubber) and for the
   // side-by-side view (one transform can't serve two images).
   function focusLocked() {
-    return focusIsVideo() || splitB !== -1;
+    return focusIsVideo() || splitItems.length > 0;
   }
 
   // Stop playback and drop the decoder. Audio must never outlive the tile being
@@ -2440,9 +2713,7 @@
 
   function openFocus(idx) {
     releaseFocusVideo();
-    focusOverlay.classList.remove('split');
-    focusImgB.src = '';
-    splitB     = -1;
+    clearSplit();
     focusedIdx = idx;
     focusZoom  = 1.0;
     focusPanX  = 0;
@@ -2478,16 +2749,15 @@
     focusOverlay.classList.remove('focus-nav-visible');
     setPromptDrawerVisible(false);
     setPromptStatus('');
+    closeFilmStrip();
     focusedIdx = -1;
-    splitB     = -1;
     focusZoom  = 1.0;
     focusPanX  = 0;
     focusPanY  = 0;
     updateFocusCursor();
     setTimeout(() => {
       if (focusedIdx === -1) {
-        focusOverlay.classList.remove('split');
-        focusImgB.src = '';
+        clearSplit();
         applyFocusTransform();
         focusImg.src = '';
         focusOverlay.classList.remove('video');
@@ -2519,25 +2789,150 @@
 
   function openSplit(a, b) {
     releaseFocusVideo();
-    focusedIdx = a;
-    splitB     = b;
+    splitItems = [images[a], images[b]];
     focusZoom  = 1.0;
     focusPanX  = 0;
     focusPanY  = 0;
 
     focusOverlay.classList.remove('video');
     focusOverlay.classList.add('split');
-    focusImg.src  = images[a].url;
-    focusImgB.src = images[b].url;
-    // The prompt drawer reads one focused image; it has no meaning for a pair.
+    // The prompt drawer reads one focused image; it has no meaning for a set.
     focusPrompt.style.display = 'none';
 
     setPromptDrawerVisible(false);
     setPromptStatus('');
     focusImg.style.transform = '';
+    showSplit();
     updateFocusCursor();
     focusOverlay.classList.add('visible');
     updateFocusNavButtons();
+  }
+
+  // Drop split state and give #focus-img back to single focus.
+  function clearSplit() {
+    closeFilmStrip();
+    placeSlotBtns(-1);
+    splitItems = [];
+    focusOverlay.classList.remove('split', 'split-full');
+    splitSlots.forEach((s, i) => {
+      s.style.width = s.style.height = s.style.visibility = '';
+      if (i > 0) { s.removeAttribute('src'); s.classList.remove('filled'); }
+    });
+  }
+
+  // Load splitItems into the slots, then pack them once they've decoded.
+  function showSplit() {
+    focusedIdx = images.indexOf(splitItems[0]);
+    focusOverlay.classList.toggle('split-full', splitItems.length >= SPLIT_MAX);
+    placeSlotBtns(-1); // layout is about to change; the next mousemove re-places them
+    splitSlots.forEach((s, i) => {
+      const it = splitItems[i];
+      if (it && s.getAttribute('src') !== it.url) {
+        s.style.visibility = 'hidden'; // unsized until layoutSplit(); don't flash at natural size
+        s.src = it.url;
+      } else if (!it) s.removeAttribute('src');
+      s.classList.toggle('filled', !!it);
+    });
+    const items = splitItems;
+    Promise.all(splitSlots.slice(0, items.length).map(s => s.decode().catch(() => {})))
+      .then(() => { if (splitItems === items) layoutSplit(); });
+  }
+
+  // One row, one height: the tallest that fits both the overlay's height and
+  // its width, given the sum of aspect ratios. Edges touch; spare space falls
+  // outside the row (the overlay is a centred flexbox).
+  function layoutSplit() {
+    const slots = splitSlots.slice(0, splitItems.length);
+    const aspects = slots.map(s => (s.naturalWidth && s.naturalHeight) ? s.naturalWidth / s.naturalHeight : 1);
+    const sum = aspects.reduce((a, b) => a + b, 0);
+    const availH = focusOverlay.clientHeight - parseFloat(getComputedStyle(focusOverlay).paddingTop);
+    const h = Math.min(availH, focusOverlay.clientWidth / sum);
+    slots.forEach((s, i) => {
+      s.style.width  = (aspects[i] * h) + 'px';
+      s.style.height = h + 'px';
+      s.style.visibility = '';
+    });
+    if (swapSlot === -1) placeSlotBtns(-1); // sizes changed under the buttons
+  }
+
+  // Put the X (top-centre) and swap (bottom-centre) over slot i; -1 hides them.
+  // Slots are direct children of the overlay, so offsets are overlay-relative.
+  function placeSlotBtns(i) {
+    hoverSlot = i;
+    const s = splitSlots[i];
+    if (!s) { splitRemove.classList.remove('on'); splitSwap.classList.remove('on'); return; }
+    const cx = s.offsetLeft + s.offsetWidth / 2;
+    splitRemove.style.left = splitSwap.style.left = cx + 'px';
+    splitRemove.style.top = (s.offsetTop + 12) + 'px';
+    splitSwap.style.top   = (s.offsetTop + s.offsetHeight - 44) + 'px';
+    splitRemove.classList.add('on');
+    splitSwap.classList.add('on');
+  }
+
+  function removeSplitSlot(i) {
+    splitItems = splitItems.filter((_, j) => j !== i);
+    if (splitItems.length === 1) openFocus(images.indexOf(splitItems[0]));
+    else showSplit();
+  }
+
+  // ── Film strip ──
+  // Two modes. Add (the + button): append an image; ones already in the
+  // compare are locked. Swap (a slot's swap button, swapSlot set): replace
+  // that slot; picking another compare image trades the two places.
+
+  function openFilmStrip() {
+    filmTrack.textContent = '';
+    const swapping = swapSlot !== -1;
+    const atMax = splitItems.length >= SPLIT_MAX;
+    let first = null;
+    images.filter(im => !isVideoItem(im)).forEach(im => {
+      const el = document.createElement('img');
+      el.src = im.thumbUrl || im.url; // ponytail: full-res until the grid's thumb exists
+      el.draggable = false;
+      el.title = im.file.name;
+      const inCompare = splitItems.includes(im);
+      el.classList.toggle('in-compare', inCompare);
+      if (!swapping) el.classList.toggle('locked', inCompare || atMax);
+      if (inCompare && !first) first = el;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (el.classList.contains('locked')) return;
+        if (swapping) {
+          const next = [...splitItems];
+          const j = next.indexOf(im);
+          if (j !== -1) next[j] = next[swapSlot];
+          next[swapSlot] = im;
+          splitItems = next;
+        } else {
+          splitItems = [...splitItems, im];
+        }
+        closeFilmStrip();
+        showSplit();
+      });
+      let node = el;
+      if (swapping && im === splitItems[swapSlot]) {
+        node = document.createElement('span');
+        node.className = 'swap-out';
+        node.appendChild(el);
+        first = el;
+      }
+      filmTrack.appendChild(node);
+    });
+    focusOverlay.classList.add('strip-open');
+    if (first) first.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }
+
+  function closeFilmStrip() {
+    focusOverlay.classList.remove('strip-open', 'swapping');
+    if (swapSlot !== -1) {
+      splitSlots[swapSlot].classList.remove('swap-out');
+      swapSlot = -1;
+      placeSlotBtns(-1);
+    }
+  }
+
+  function filmStripOpen() {
+    return focusOverlay.classList.contains('strip-open');
   }
 
   function navigateFocus(delta) {
@@ -2546,7 +2941,7 @@
   }
 
   function updateFocusNavButtons() {
-    const show = images.length > 1 && splitB === -1;
+    const show = images.length > 1 && !splitItems.length;
     focusPrev.style.display = show ? 'flex' : 'none';
     focusNext.style.display = show ? 'flex' : 'none';
   }
@@ -2858,10 +3253,67 @@
   // ── Focus overlay events ──
 
   focusOverlay.addEventListener('click', (e) => {
-    if (e.target === focusOverlay && !panDragMoved) closeFocus();
+    if (panDragMoved) return;
+    // An open prompt drawer eats the first outside click, so dismissing it never drops you back to the grid.
+    if (promptDrawer.classList.contains('visible')) { setPromptDrawerVisible(false); return; }
+    // Same for the film strip: any click outside it just closes it.
+    if (filmStripOpen()) { closeFilmStrip(); return; }
+    if (e.target === focusOverlay) closeFocus();
   });
 
   focusClose.addEventListener('click', closeFocus);
+
+  splitAdd.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeFilmStrip(); // drop any swap in progress; + always opens in add mode
+    openFilmStrip();
+  });
+
+  splitRemove.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (hoverSlot !== -1) removeSplitSlot(hoverSlot);
+  });
+
+  splitSwap.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (hoverSlot === -1) return;
+    swapSlot = hoverSlot;
+    focusOverlay.classList.add('swapping');
+    const s = splitSlots[swapSlot];
+    s.classList.add('swap-out');
+    // Pin the marker mid-image: the strip covers the bottom edge.
+    splitSwap.style.top = (s.offsetTop + s.offsetHeight / 2 - 16) + 'px';
+    openFilmStrip();
+  });
+
+  // Show a slot's X/swap while the pointer is over it. The buttons sit inside
+  // the slot's rect, so hovering them keeps them up. Frozen while swapping.
+  focusOverlay.addEventListener('mousemove', (e) => {
+    if (!splitItems.length || swapSlot !== -1) return;
+    const i = splitSlots.slice(0, splitItems.length).findIndex(s => {
+      const r = s.getBoundingClientRect();
+      return e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
+    });
+    if (i !== hoverSlot) placeSlotBtns(i);
+  });
+
+  focusOverlay.addEventListener('mouseleave', () => {
+    if (swapSlot === -1) placeSlotBtns(-1);
+  });
+
+  filmClose.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeFilmStrip();
+  });
+
+  filmStrip.addEventListener('click', (e) => e.stopPropagation());
+
+  // A vertical wheel scrolls the strip sideways.
+  filmTrack.addEventListener('wheel', (e) => {
+    if (!e.deltaY) return;
+    e.preventDefault();
+    filmTrack.scrollLeft += e.deltaY;
+  }, { passive: false });
 
   focusPrompt.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -2943,6 +3395,17 @@
     applyFocusTransform();
   });
 
+  // Double-click the image to reset zoom/pan. On the image, not the overlay:
+  // the first click of a backdrop double-click already closes the view.
+  focusImg.addEventListener('dblclick', () => {
+    if (focusLocked()) return;
+    focusZoom = 1.0;
+    focusPanX = 0;
+    focusPanY = 0;
+    applyFocusTransform();
+    updateFocusCursor();
+  });
+
   document.addEventListener('mouseup', () => {
     if (!panDragging) return;
     panDragging = false;
@@ -2984,7 +3447,13 @@
         cancelSidePick();
         return;
       }
-      if (focusedIdx !== -1) {
+      if (filmStripOpen()) {
+        closeFilmStrip();
+        return;
+      }
+      if (promptDrawer.classList.contains('visible')) {
+        setPromptDrawerVisible(false);
+      } else if (focusedIdx !== -1) {
         closeFocus();
       } else {
         clearAll();
@@ -3206,6 +3675,13 @@
     { label: 'View Side-by-Side…',
       show: (i) => images.length > 1 && !isVideoItem(images[i]),
       action: startSidePick },
+    { label: 'View Metadata',
+      show: (i) => !isVideoItem(images[i]),
+      action: (i) => {
+        openFocus(i);
+        setPromptDrawerVisible(true);
+        updatePromptDrawerForFocusedImage();
+      } },
     { label: 'Delete to Recycle Bin', danger: true,
       show: (i) => !!window.electronAPI && images[i].source === 'sidebar',
       action: deleteImage },
@@ -3773,6 +4249,9 @@
   }
 
   // ── Resize ──
+
+  // Overlay, not window: Ctrl+B toggling the sidebar resizes it too.
+  new ResizeObserver(() => { if (splitItems.length) layoutSplit(); }).observe(focusOverlay);
 
   window.addEventListener('resize', () => {
     if (images.length > 0) {
